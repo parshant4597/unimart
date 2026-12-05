@@ -95,7 +95,7 @@ const OrderPageNav = () => {
         getOrderDetails();
         getDeliveryOrders();
         getOrderHistory();
-    }, [placedOrders, deliveryOrders, getOrderHistory]);
+    }, [user?._id]); // fetch once per user (was re-fetching in an endless loop)
 
     const handleTabClick = (tab) => {
         setActiveTab(tab);

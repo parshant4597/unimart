@@ -1,3 +1,4 @@
+import { PERSON, FRIEND, SHOP_OWNER, SHOP_CARD, PRODUCT_LINE, PRODUCT_CARD, SHOP_WITH_OWNER } from '../utils/fields.js';
 import Shop from "../models/shop.model.js";
 import User from "../models/user.model.js";
 import Order from "../models/order.model.js";
@@ -5,7 +6,7 @@ import Transaction  from "../models/transaction.model.js";
 
 export const getAllShops = async (req, res) => {
     try {
-        const shops = await Shop.find({ verified: true });
+        const shops = await Shop.find({ verified: true }).select(SHOP_CARD);
         // console.log(shops);
 
 
@@ -71,7 +72,7 @@ export const createShop = async (req, res) => {
 
 export const getUnverifiedShops = async (req, res) => {
     try {
-        const shops = await Shop.find({ verified: false }).populate("owner");
+        const shops = await Shop.find({ verified: false }).select(SHOP_CARD).populate('owner', 'name email phone');
 
         if (!shops) return res.status(400).json({
             message: "Can't find any recent shop registrations."
@@ -89,7 +90,7 @@ export const getUnverifiedShops = async (req, res) => {
 
 export const getPrinters = async (req, res) => {
     try {
-        const printers = await Shop.find({ shopType: "print", verified: true }).populate("owner");
+        const printers = await Shop.find({ shopType: "print", verified: true }).select(SHOP_CARD).populate('owner', SHOP_OWNER);
 
         if (!printers || printers.length === 0) {
             return res.status(404).json({ message: "No printers found." });
@@ -116,7 +117,7 @@ export const getPrintOrders = async (req, res) => {
 
         const shopId = user.shopId;
 
-        const orders = await Order.find({ shopId }).populate("userId");
+        const orders = await Order.find({ shopId }).populate('userId', PERSON);
 
         if (!orders || orders.length === 0) {
             return res.status(404).json({ message: "No orders found." });

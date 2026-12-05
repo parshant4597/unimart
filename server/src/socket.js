@@ -39,4 +39,17 @@ const sendMessageToSocketId = (socketId, messageObject) => {
     }
 };
 
-export { initializeSocket, sendMessageToSocketId };
+// Send a live event to a user. Accepts a user id or any user object (populated or not);
+// the socket id is looked up here, so it never has to be sent to the browser.
+const sendMessageToUser = async (userRef, messageObject) => {
+    try {
+        const id = userRef?._id ?? userRef;
+        if (!io || !id) return;
+        const target = await User.findById(id).select('socketId').lean();
+        if (target?.socketId) io.to(target.socketId).emit(messageObject.event, messageObject.data);
+    } catch (error) {
+        console.error('socket send error:', error.message);
+    }
+};
+
+export { initializeSocket, sendMessageToSocketId, sendMessageToUser };

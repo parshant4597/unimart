@@ -1,3 +1,4 @@
+import { PERSON, FRIEND, SHOP_OWNER, SHOP_CARD, PRODUCT_LINE, PRODUCT_CARD, SHOP_WITH_OWNER } from '../utils/fields.js';
 import User from '../models/user.model.js';
 import Cart from '../models/cart.model.js';
 import Shop from '../models/shop.model.js';
@@ -7,7 +8,7 @@ import bcrypt from 'bcryptjs';
 import { log } from 'console';
 import Order from '../models/order.model.js';
 import Transaction from '../models/transaction.model.js';
-import { sendMessageToSocketId } from '../src/socket.js';
+import { sendMessageToUser } from '../src/socket.js';
 
 
 export const addToCart = async (req, res) => {
@@ -18,7 +19,7 @@ export const addToCart = async (req, res) => {
             return res.status(400).json({ message: "User ID and Product ID are required." });
         }
 
-        const product = await Product.findById(productId).populate('shopkeeperId');
+        const product = await Product.findById(productId).populate('shopkeeperId', 'name');
         if (!product) {
             return res.status(404).json({ message: "Product not found." });
         }
@@ -122,7 +123,7 @@ export const getCart = async (req, res) => {
             return res.status(400).json({ message: "User ID is required." });
         }
 
-        const cart = await Cart.findOne({ userId }).populate({ path: 'items.productId', model: 'Product' });
+        const cart = await Cart.findOne({ userId }).populate({ path: 'items.productId', model: 'Product', select: PRODUCT_CARD });
 
         if (!cart) {
             return res.status(404).json({ message: "Cart not found." });
@@ -177,17 +178,15 @@ export const orderCart = async (req, res) => {
 
         const cart = await Cart.findOne({ userId }).populate({
             path: 'items.productId',
-            populate: {
-                path: 'shopkeeperId',
-                model: 'User'
-            }
+            select: PRODUCT_LINE,
+            populate: { path: 'shopkeeperId', select: 'shopId' },
         });
         if (!cart) {
             return res.status(404).json({ message: "Cart not found." });
         }
 
         // Ensure all items in the cart belong to the same shop
-        const shopIds = cart.items.map(item => item.productId.shopkeeperId.toString());
+        const shopIds = cart.items.map(item => item.productId.shopkeeperId._id.toString());
         const uniqueShopIds = [...new Set(shopIds)];
         if (uniqueShopIds.length > 1) {
             return res.status(400).json({ message: "All items in the cart must belong to the same shop." });
@@ -244,24 +243,11 @@ export const findAOrder = async (req, res) => {
         }
 
         const order = await Order.find({ userId })
-            .populate('userId', '-password')
-            .populate('productDetails.item')
-            .populate('deliveryPersonId')
-            .populate('shopId')
-            .populate({
-                path: 'shopId',
-                populate: {
-                    path: 'owner',
-                    model: 'User',
-                },
-            })
-            .populate({
-                path: 'productDetails.item', // Populate the `item` field in `productDetails`
-                populate: {
-                    path: 'shopkeeperId', // Populate the `shopkeeperId` field within `Product`
-                    model: 'User', // Reference the Shopkeeper model
-                },
-            });
+            .select('+otp') // the customer must see the delivery code to share it
+            .populate('userId', PERSON)
+            .populate('deliveryPersonId', PERSON)
+            .populate(SHOP_WITH_OWNER)
+            .populate('productDetails.item', PRODUCT_LINE);
 
         if (!order) {
             return res.status(404).json({ message: "Order not found." });
@@ -297,16 +283,8 @@ export const sendRequest = async (req, res) => {
 
         // Fetch the order details and populate related fields
         const order = await Order.findById(orderId)
-            .populate('userId', '-password')
-            .populate('userId.friendList')
-            .populate('productDetails.item')
-            .populate({
-                path: 'productDetails.item',
-                populate: {
-                    path: 'shopkeeperId',
-                    model: 'User',
-                },
-            });
+            .populate('userId', PERSON)
+            .populate('productDetails.item', PRODUCT_LINE);
 
         // Validate the existence of the order
         if (!order) {
@@ -335,7 +313,6 @@ export const sendRequest = async (req, res) => {
         // Log debugging information
         // console.log("sendToFriends:", sendToFriends);
         // console.log("Friend List:", order.userId.friendList);
-        console.log("Placed By Friends:", populatedFriends);
 
         // Fetch shop details concurrently
         const shops = await Promise.all(
@@ -363,14 +340,14 @@ export const sendRequest = async (req, res) => {
         // Send order requests
         if (!sendToFriends) {
             filteredUsers.forEach((user) => {
-                sendMessageToSocketId(user.socketId, {
+                sendMessageToUser(user, {
                     event: "order-request",
                     data: { order, shops, deliveryFee },
                 });
             });
         } else {
             populatedFriends.forEach((friend) => {
-                sendMessageToSocketId(friend.populatedFriend.socketId, {
+                sendMessageToUser(friend.populatedFriend, {
                     event: "order-request",
                     data: { order, shops, deliveryFee },
                 });
@@ -411,15 +388,8 @@ export const confirmOrder = async (req, res) => {
             { deliveryPersonId: userId, orderStatus: "Accepted" },
             { new: true }
         )
-            .populate('userId', '-password')
-            .populate('productDetails.item')
-            .populate({
-                path: 'productDetails.item', // Populate the `item` field in `productDetails`
-                populate: {
-                    path: 'shopkeeperId', // Populate the `shopkeeperId` field within `Product`
-                    model: 'User', // Reference the Shopkeeper model
-                },
-            });
+            .populate('userId', PERSON)
+            .populate('productDetails.item', PRODUCT_LINE);
 
         if (!updatedOrder) return res.status(404).json({ message: "Order not found." });
 
@@ -432,7 +402,7 @@ export const confirmOrder = async (req, res) => {
         }
 
         // Send message to the user who placed the order
-        sendMessageToSocketId(updatedOrder?.userId?.socketId, {
+        sendMessageToUser(updatedOrder?.userId, {
             event: 'order-accepted',
             data: { updatedOrder, deliveryPerson },
         });
@@ -441,7 +411,7 @@ export const confirmOrder = async (req, res) => {
         const shopkeeperIds = updatedOrder.productDetails.map(detail => detail.item.shopkeeperId);
         for (const shopkeeper of shopkeeperIds) {
             if (shopkeeper?.socketId) {
-                sendMessageToSocketId(shopkeeper.socketId, {
+                sendMessageToUser(shopkeeper, {
                     event: 'order-accepted',
                     data: { updatedOrder, deliveryPerson },
                 });
@@ -473,14 +443,14 @@ export const cancelOrder = async (req, res) => {
         if (!isAuthorized) return res.status(403).json({ message: "You are not authorized to cancel this order." });
 
         // Notify the user who placed the order
-        sendMessageToSocketId(order.userId.socketId, {
+        sendMessageToUser(order.userId, {
             event: 'order-cancelled',
             data: { order },
         });
 
         // Notify the delivery person if assigned
         if (order.deliveryPersonId && order.deliveryPersonId.socketId) {
-            sendMessageToSocketId(order.deliveryPersonId.socketId, {
+            sendMessageToUser(order.deliveryPersonId, {
                 event: 'order-cancelled',
                 data: { order },
             });
@@ -524,7 +494,7 @@ export const markOrderForPickup = async (req, res) => {
         const shopName = shop ? shop.shopName : 'Unknown Shop';
 
         if (order.deliveryPersonId && order.deliveryPersonId.socketId) {
-            sendMessageToSocketId(order.deliveryPersonId.socketId, {
+            sendMessageToUser(order.deliveryPersonId, {
                 event: 'order-ready-for-pickup',
                 data: { order, shopName },
             });
@@ -554,16 +524,9 @@ export const getActiveOrdersByDeliveryPerson = async (req, res) => {
             deliveryPersonId,
             orderStatus: { $in: ["Accepted", "Out for Delivery", "Completed"] }
         })
-            .populate('userId', '-password')
-            .populate('productDetails.item')
-            .populate('shopId')
-            .populate({
-                path: 'productDetails.item',
-                populate: {
-                    path: 'shopkeeperId',
-                    model: 'User',
-                },
-            });
+            .populate('userId', PERSON)
+            .populate(SHOP_WITH_OWNER)
+            .populate('productDetails.item', PRODUCT_LINE);
 
         if (!orders || orders.length === 0) {
             return res.status(404).json({ message: "No active orders found for this delivery person." });
@@ -611,7 +574,7 @@ export const markOrderOutForDelivery = async (req, res) => {
         await order.save();
 
         // Notify the user who placed the order
-        sendMessageToSocketId(order.userId.socketId, {
+        sendMessageToUser(order.userId, {
             event: 'order-out-for-delivery',
             data: { order },
         });
@@ -631,15 +594,17 @@ export const processOrderDelivery = async (req, res) => {
         if (!otp) return res.status(400).json({ message: "OTP is required." });
 
         const order = await Order.findById(orderId)
-            .populate('userId', '-password -address')
-            .populate('productDetails.item')
-            .populate('deliveryPersonId', '-password');
+            .select('+otp')
+            .populate('userId', PERSON)
+            .populate('productDetails.item', PRODUCT_LINE)
+            .populate('deliveryPersonId', PERSON);
 
         if (!order) return res.status(404).json({ message: "Order not found." });
 
-        // if (order.deliveryPersonId.toString() !== deliveryPersonId) {
-        //     return res.status(403).json({ message: "You are not authorized to update this order." });
-        // }
+        // Only the delivery person assigned to this order can complete it
+        if (order.deliveryPersonId?._id?.toString() !== deliveryPersonId) {
+            return res.status(403).json({ message: "You are not assigned to this order." });
+        }
 
         if (order.otp !== otp) {
             return res.status(400).json({ message: "Invalid OTP." });
@@ -702,22 +667,22 @@ export const processOrderDelivery = async (req, res) => {
 
         await Promise.all([user.save(), deliveryPerson.save(), shopkeeper.save(), admin.save(), order.save()]);
 
-        sendMessageToSocketId(user.socketId, {
+        sendMessageToUser(user, {
             event: "transaction-event-trigger",
-            data: await User.findById(user._id).populate("friendList.id")
+            data: await User.findById(user._id).populate('friendList.id', FRIEND)
         })
 
-        sendMessageToSocketId(deliveryPerson.socketId, {
+        sendMessageToUser(deliveryPerson, {
             event: "transaction-event-trigger",
-            data: await User.findById(deliveryPerson._id).populate("friendList.id")
+            data: await User.findById(deliveryPerson._id).populate('friendList.id', FRIEND)
         })
 
-        sendMessageToSocketId(shopkeeper.socketId, {
+        sendMessageToUser(shopkeeper, {
             event: "transaction-event-trigger",
             data: await User.findById(shopkeeper._id)
         })
 
-        sendMessageToSocketId(admin.socketId, {
+        sendMessageToUser(admin, {
             event: "transaction-event-trigger",
             data: await User.findById(admin._id)
         })
@@ -743,17 +708,10 @@ export const getOrderHistory = async (req, res) => {
         const shop = await Shop.findOne({ owner: userId });
 
         const orders = await Order.find({ shopId: shop?._id })
-            .populate('userId', '-password')
-            .populate('productDetails.item')
-            .populate('deliveryPersonId')
-            .populate('shopId')
-            .populate({
-                path: 'productDetails.item',
-                populate: {
-                    path: 'shopkeeperId',
-                    model: 'User',
-                },
-            });
+            .populate('userId', PERSON)
+            .populate('deliveryPersonId', PERSON)
+            .populate(SHOP_WITH_OWNER)
+            .populate('productDetails.item', PRODUCT_LINE);
 
         if (!orders || orders.length === 0) {
             return res.status(404).json({ message: "No orders found for this user." });

@@ -81,7 +81,7 @@ const Restaurant = () => {
     }
     fetchCart();
     if (shopId) fetchProducts();
-  }, [shopId, cartItems]);
+  }, [shopId]); // add/remove already update cartItems from the response
 
   return (
     <div className="flex flex-col min-h-screen text-gray-800">

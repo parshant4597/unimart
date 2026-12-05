@@ -25,7 +25,7 @@ const MenuShop = () => {
         }
 
         getMenuItems();
-    }, [menu]);
+    }, [user?._id]); // fetch once (was re-fetching in an endless loop)
 
     return (
         <div className='w-full h-full bg-white'>
@@ -43,7 +43,7 @@ const MenuShop = () => {
             <div className='px-4 py-1'>
                 {menu && menu.map((prod) => {
                     return (
-                        <Item key={prod?._id} itemId={prod?._id} itemName={prod?.productName} itemImage={prod?.productImg} itemDesc={prod?.desc} itemPrice={prod?.price} isVeg={prod?.isVeg} />
+                        <Item key={prod?._id} itemId={prod?._id} onDeleted={(id) => setMenu((m) => m.filter((p) => p._id !== id))} itemName={prod?.productName} itemImage={prod?.productImg} itemDesc={prod?.desc} itemPrice={prod?.price} isVeg={prod?.isVeg} />
                     )
                 })}
                 <div className='h-96 w-full text-sm text-center italic p'>Add your items to the menu by clicking the above 'Add item' button.</div>

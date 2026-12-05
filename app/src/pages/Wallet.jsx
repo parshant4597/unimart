@@ -95,7 +95,7 @@ const Wallet = () => {
 
     useEffect(() => {
         getTransactions();
-    }, [transactions]);
+    }, [user?._id, user?.coins]); // refresh when the balance changes (was an endless loop)
 
     return (
         <>

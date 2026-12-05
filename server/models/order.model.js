@@ -40,8 +40,11 @@ const orderSchema = new mongoose.Schema({
     type: Boolean,
     default: true,
   },
+  // Delivery code. Hidden by default so the delivery person never receives it;
+  // only the customer's own order view selects it with '+otp'.
   otp: {
     type: String,
+    select: false,
   }
 }, { timestamps: true });
 

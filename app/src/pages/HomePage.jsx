@@ -29,6 +29,7 @@ function App() {
   }
 
   const getShopOrders = async () => {
+    if (user?.role !== "Shopkeeper") return; // only shopkeepers have shop orders
     if (user?.shopType === "print") {
       try {
         const res = await axios.get(`${import.meta.env.VITE_SHOP_BASE_URL}/get-print-orders/${user?._id}`);
@@ -40,7 +41,6 @@ function App() {
       try {
         const res = await axios.get(`${import.meta.env.VITE_USER_BASE_URL}/orders/${user?._id}`);
         setShopOrders(sortOrders(res.data.orders));
-        console.log((res.data.orders));
       } catch (error) {
         console.log(error)
       }
@@ -55,20 +55,22 @@ function App() {
   useEffect(() => {
     getShops();
     getShopOrders();
-  }, [shopOrders]);
+  }, [user?._id]); // fetch once (was re-fetching in an endless loop)
 
   const { socket } = useContext(SocketContext);
   const navigate = useNavigate();
 
   useEffect(() => {
-    socket.emit("join", { userId: user._id });
-    socket.on("order-accepted", () => {
+    // App.jsx already joins the socket with the login token
+    const onAccepted = () => {
       if (user?.role === "Shopkeeper") {
         getShopOrders();
         navigate('/');
       }
-    })
-  }, [user]);
+    };
+    socket.on("order-accepted", onAccepted);
+    return () => socket.off("order-accepted", onAccepted);
+  }, [user?._id]);
 
   console.log("Print ", shopOrders);
 

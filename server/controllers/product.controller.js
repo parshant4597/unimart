@@ -1,3 +1,4 @@
+import { PRODUCT_CARD } from '../utils/fields.js';
 import { log } from 'console';
 import Product from '../models/product.model.js';
 import User from '../models/user.model.js';
@@ -13,7 +14,7 @@ export const getMenuByShopkeeperId = async (req, res) => {
         }
 
         // Fetch shop and populate menu
-        const shop = await Shop.findOne({ owner: userId }).populate('menu');
+        const shop = await Shop.findOne({ owner: userId }).populate('menu', PRODUCT_CARD);
 
         // Check if shop exists
         if (!shop) {
@@ -48,7 +49,7 @@ export const getProductsForShopkeeper = async (req, res) => {
         }
 
         // Fetch shop and populate menu
-        const shop = await Shop.findById(shopId).populate('menu');
+        const shop = await Shop.findById(shopId).populate('menu', PRODUCT_CARD);
 
         // Check if shop exists
         if (!shop) {

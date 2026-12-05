@@ -1,9 +1,10 @@
+import { PERSON, FRIEND, SHOP_OWNER, SHOP_CARD, PRODUCT_LINE, PRODUCT_CARD, SHOP_WITH_OWNER } from '../utils/fields.js';
 import User from '../models/user.model.js';
 import Shop from '../models/shop.model.js';
 import Order from '../models/order.model.js';
 import bcrypt from 'bcryptjs';
 import Transaction from '../models/transaction.model.js';
-import { sendMessageToSocketId } from '../src/socket.js';
+import { sendMessageToUser } from '../src/socket.js';
 import { log } from 'console';
 
 export const registerUser = async (req, res) => {
@@ -89,9 +90,9 @@ export const registerUser = async (req, res) => {
             user.transactionHistory.push(referal_registered);
             referredBy.transactionHistory.push(referal);
 
-            sendMessageToSocketId(referredBy?.socketId, {
+            sendMessageToUser(referredBy, {
                 event: "transaction-event-trigger",
-                data: await User.findById(referredBy?._id).populate("friendList.id")
+                data: await User.findById(referredBy?._id).populate('friendList.id', FRIEND)
             })
 
             await referal.save();
@@ -133,9 +134,9 @@ export const loginUser = async (req, res) => {
         // Determine if the credential is an email or sid
         let user;
         if (credential.includes("@")) {
-            user = await User.findOne({ email: credential.trim().toLowerCase() }).populate("friendList.id").populate("shopId");
+            user = await User.findOne({ email: credential.trim().toLowerCase() }).populate('friendList.id', FRIEND).populate('shopId', SHOP_CARD);
         } else {
-            user = await User.findOne({ sid: credential }).populate("friendList.id").populate("shopId");
+            user = await User.findOne({ sid: credential }).populate('friendList.id', FRIEND).populate('shopId', SHOP_CARD);
         }
 
         if (!user) {
@@ -215,7 +216,7 @@ export const getTransactionHistory = async (req, res) => {
 
         if (!userId) return res.status(400).json({ message: "User Not Found" });
 
-        const transactions = await User.findById(userId).select('-password').populate('transactionHistory');
+        const transactions = await User.findById(userId).select('transactionHistory').populate({ path: 'transactionHistory', select: 'title coinsEarned coinsSpent orderId createdAt', options: { sort: { createdAt: -1 } } });
 
         if (!transactions) return res.status(400).json({ message: "No Transactions Yet" });
 
@@ -245,8 +246,8 @@ export const getOrdersForShop = async (req, res) => {
         const allOrders = await Order.find({
             orderStatus: { $in: ['Completed', 'Accepted'] }
         })
-            .populate("productDetails.item")
-            .populate("deliveryPersonId");
+            .populate("productDetails.item", PRODUCT_CARD)
+            .populate("deliveryPersonId", PERSON);
 
         const shopOrders = allOrders.filter((order) =>
             Array.isArray(order.productDetails) &&
@@ -313,7 +314,7 @@ export const editProfile = async (req, res) => {
 
         return res.status(200).json({
             message: "User saved!",
-            user: await User.findById(userId).populate("friendList.id").select('-password'),
+            user: await User.findById(userId).populate('friendList.id', FRIEND).select('-password'),
         })
     } catch (error) {
         console.error(error);
@@ -324,7 +325,9 @@ export const editProfile = async (req, res) => {
 export const getAllUsers = async (req, res) => {
     try {
         // Admins see full details; everyone else only sees what the friend search needs
-        const fields = req.user?.role === 'Admin' ? '-password' : 'name sid role';
+        const fields = req.user?.role === 'Admin'
+            ? 'name email phone sid role account coins isShopVerified isEmailVerified shopType'
+            : 'name sid role';
         const users = await User.find().select(fields);
         const shopkeepers = users.filter(user => user.role === 'Shopkeeper');
         const students = users.filter(user => user.role === 'Student');
@@ -371,20 +374,20 @@ export const addFriend = async (req, res) => {
                     friend.friendList[friendIndex].status = "Approved";
                     await friend.save();
                 }
-                sendMessageToSocketId(friend.socketId, {
+                sendMessageToUser(friend, {
                     event: "friendRequestApproved",
-                    data: await User.findOne({ socketId: friend?.socketId }).populate('friendList.id'),
+                    data: await User.findById(friend._id).populate('friendList.id', FRIEND),
                 });
                 return res.status(200).json({
                     message: "Friend request approved.",
-                    user: await User.findById(userId).populate('friendList.id', '-password').select('-password')
+                    user: await User.findById(userId).populate('friendList.id', FRIEND).select('-password')
                 });
             }
         }
 
         return res.status(200).json({
             message: "Friend added successfully.",
-            user: await User.findById(userId).populate('friendList.id', '-password').select('-password')
+            user: await User.findById(userId).populate('friendList.id', FRIEND).select('-password')
         });
     } catch (error) {
         // console.error(error);
@@ -420,14 +423,14 @@ export const sendFriendRequest = async (req, res) => {
         await user.save();
         await receiver.save();
 
-        sendMessageToSocketId(receiver.socketId, {
+        sendMessageToUser(receiver, {
             event: "friendRequestReceived",
-            data: await User.findOne({ socketId: receiver?.socketId }).populate('friendList.id'),
+            data: await User.findById(receiver._id).populate('friendList.id', FRIEND),
         });
 
         return res.status(200).json({
             message: "Friend request sent successfully.",
-            user: await User.findById(userId).populate('friendList.id', '-password').select('-password')
+            user: await User.findById(userId).populate('friendList.id', FRIEND).select('-password')
         });
     } catch (error) {
         // console.error(error);
@@ -458,14 +461,14 @@ export const deleteFriend = async (req, res) => {
         await user.save();
         await friend.save();
 
-        sendMessageToSocketId(friend.socketId, {
+        sendMessageToUser(friend, {
             event: "friendDeleted",
-            data: await User.findOne({ socketId: friend?.socketId }).populate('friendList.id'),
+            data: await User.findById(friend._id).populate('friendList.id', FRIEND),
         });
 
         return res.status(200).json({
             message: "Friend deleted successfully.",
-            user: await User.findById(userId).populate('friendList.id', '-password').select('-password')
+            user: await User.findById(userId).populate('friendList.id', FRIEND).select('-password')
         });
     } catch (error) {
         // console.error(error);

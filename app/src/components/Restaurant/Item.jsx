@@ -2,7 +2,7 @@ import axios from 'axios';
 import React, { useState } from 'react'
 import { MdDeleteForever } from 'react-icons/md';
 
-const Item = ({ itemId, onAddToCart, onRemoveFromCart, cartQty, itemPrice, itemName, itemImage, isVeg, itemDesc, options }) => {
+const Item = ({ itemId, onDeleted, onAddToCart, onRemoveFromCart, cartQty, itemPrice, itemName, itemImage, isVeg, itemDesc, options }) => {
     const [quantity, setQuantity] = useState(cartQty);
 
     const updateQuantity = (change) => {
@@ -11,8 +11,9 @@ const Item = ({ itemId, onAddToCart, onRemoveFromCart, cartQty, itemPrice, itemN
 
     const deleteProduct = async () => {
         try {
-            alert("Are you sure you want to remove this product from the menu?");
-            const res = await axios.get(`${import.meta.env.VITE_PRODUCT_BASE_URL}/delete/${itemId}`);
+            if (!window.confirm("Are you sure you want to remove this product from the menu?")) return;
+            await axios.get(`${import.meta.env.VITE_PRODUCT_BASE_URL}/delete/${itemId}`);
+            onDeleted?.(itemId);
             // console.log(res);
 
 

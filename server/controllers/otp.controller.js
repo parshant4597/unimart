@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import User from '../models/user.model.js';
+import { FRIEND, SHOP_CARD } from '../utils/fields.js';
 
 const OTP_TTL_MS = 10 * 60 * 1000;      // OTP valid for 10 minutes
 const RESEND_COOLDOWN_MS = 60 * 1000;   // wait 60 s between OTP emails
@@ -136,7 +137,7 @@ export const verifyOtp = async (req, res) => {
         user.otpAttempts = 0;
         await user.save();
 
-        const fresh = await User.findById(user._id).populate('friendList.id', '-password').populate('shopId');
+        const fresh = await User.findById(user._id).populate('friendList.id', FRIEND).populate('shopId', SHOP_CARD);
         return res.status(200).json({ message: 'Email verified successfully!', user: fresh.toSafeJSON() });
     } catch (error) {
         console.error('verifyOtp error:', error.message);

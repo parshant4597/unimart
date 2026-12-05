@@ -150,6 +150,9 @@ userSchema.set('toJSON', {
     delete ret.otpExpires;
     delete ret.otpAttempts;
     delete ret.otpLastSent;
+    delete ret.socketId;      // internal: used only by the server to push live events
+    delete ret.orderHistory;  // not used by the app; orders are fetched from /cart/order/history
+    delete ret.__v;
     return ret;
   },
 });
