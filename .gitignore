@@ -3,3 +3,7 @@ server/.env
 app/.env
 node_modules
 server/.env
+# env (keep real secrets out of git)
+.env
+**/.env
+!**/.env.example

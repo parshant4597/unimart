@@ -118,40 +118,19 @@ function UserPage() {
 
   const logoutUser = async () => {
     try {
-      const res = await axios.get(`${import.meta.env.VITE_USER_BASE_URL}/logout`);
-      // console.log(res);
-
-
+      await axios.get(`${import.meta.env.VITE_USER_BASE_URL}/logout`);
+    } catch (error) {
+      console.error(error);
+    } finally {
+      // Always log out locally, even if the server call fails
       localStorage.removeItem("user");
       localStorage.removeItem("token");
       localStorage.removeItem("expiryTime");
-      return navigate("/login");
-    } catch (error) {
-      // console.log(error);
-
-
-    }
-  }
-
-  const acceptFriendRequest = async (sid) => {
-    try {
-      const res = await axios.post(`${import.meta.env.VITE_USER_BASE_URL}/add-friend`, {
-        userId: user?._id,
-        friendSID: sid,
-      });
-      if (res.status === 200) {
-        // console.log("Friend request accepted successfully");
-
-
-        setUser(res.data.user);
-      }
-    } catch (error) {
-      // console.log(error);
-
-
-      setErrorText(error?.response?.data?.message);
+      setUser(null);
+      navigate("/login");
     }
   };
+
 
   const removeFriend = async (sid) => {
     try {

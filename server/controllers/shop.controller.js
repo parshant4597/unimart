@@ -15,9 +15,8 @@ export const getAllShops = async (req, res) => {
 
         return res.status(200).json({ shops });
     } catch (error) {
-        // console.log(error);
-
-
+        console.error(error);
+        if (!res.headersSent) res.status(500).json({ message: "Internal Server Error" });
     }
 }
 
@@ -81,9 +80,8 @@ export const getUnverifiedShops = async (req, res) => {
             shops
         })
     } catch (error) {
-        // console.log(error);
-
-
+        console.error(error);
+        if (!res.headersSent) res.status(500).json({ message: "Internal Server Error" });
     }
 }
 
@@ -138,11 +136,13 @@ export const markPrintForPickup = async (req, res) => {
         if (!orderId) return res.status(400).json({ message: "Order ID is required." });
         if (!shopkeeperId) return res.status(400).json({ message: "Shopkeeper ID is required." });
 
-        const order = await Order.findById(orderId);
+        const order = await Order.findById(orderId).populate("shopId");
 
         if (!order) return res.status(404).json({ message: "Order not found." });
 
         const isAuthorized = order?.shopId?.owner?.toString() === shopkeeperId;
+
+        if (!isAuthorized) return res.status(403).json({ message: "This order is not from your shop." });
 
         if (order.orderStatus === "Completed") return res.status(400).json({ message: "Order already marked as Completed!" });
 
@@ -151,6 +151,7 @@ export const markPrintForPickup = async (req, res) => {
 
         const shopKeeper = await User.findById(shopkeeperId).select('-password');
         shopKeeper?.orderHistory?.push(orderId);
+        await shopKeeper?.save();
 
         res.status(200).json({ message: "Order marked as prepared for pickup.", order });
     } catch (error) {
@@ -219,7 +220,8 @@ export const markPrintAsPickedUp = async (req, res) => {
 
         return res.status(200).json({ message: "Order marked as picked up.", order });
     } catch (error) {
-        console.log(error);
+        console.error(error);
+        if (!res.headersSent) res.status(500).json({ message: "Internal Server Error" });
     }
 }
 
@@ -245,6 +247,7 @@ export const cancelPrintOrder = async (req, res) => {
 
         res.status(200).json({ message: "Order cancelled.", order });
     } catch (error) {
-        console.log(error);
+        console.error(error);
+        if (!res.headersSent) res.status(500).json({ message: "Internal Server Error" });
     }
 }

@@ -1,51 +1,53 @@
 import User from '../models/user.model.js';
 import Shop from '../models/shop.model.js';
 import Order from '../models/order.model.js';
-import bcrypt from 'bcrypt';
+import bcrypt from 'bcryptjs';
 import Transaction from '../models/transaction.model.js';
 import { sendMessageToSocketId } from '../src/socket.js';
 import { log } from 'console';
 
 export const registerUser = async (req, res) => {
     try {
-        const { name, email, phone, address, password, sid, role, referalCode } = req.body;
-
-        // console.log(req.body);
-
-
-        // console.log(req.body);
-
-
+        const { name, phone, address, password, sid, role } = req.body;
+        const email = req.body.email?.trim().toLowerCase();
+        const referalCode = (req.body.referalCode || "").trim();
 
         // Validate input
         if (!name || !email || !phone || !address || !password || !role) {
             return res.status(400).json({ message: 'All fields are required.' });
         }
 
+        if (!['Student', 'Shopkeeper'].includes(role)) {
+            return res.status(400).json({ message: 'Invalid role.' });
+        }
+
         if (password.length < 6) {
             return res.status(400).json({ message: 'Password must be at least 6 characters long.' });
         }
 
-        // Validate phone number
         if (!/^\d{10}$/.test(phone)) {
             return res.status(400).json({ message: 'Phone number must be a 10-digit number.' });
         }
 
-        if (sid) {
-            if (!/^\d{8}$/.test(sid)) {
-                return res.status(400).json({ message: 'SID must be an 8-digit number.' });
-            }
+        if (role === 'Student' && !/^\d{8}$/.test(sid || '')) {
+            return res.status(400).json({ message: 'SID must be an 8-digit number.' });
         }
 
-        // Check if email or SID already exists
-        const existingUser = await User.findOne({
-            $or: [{ email }, { sid: sid || "99999999" }, { phone }]
-        }).populate("friendList.id");
-
-        // existingUser ? console.log("EU: ", existingUser) : "";
+        // Check if email, SID or phone already exists
+        const conditions = [{ email }, { phone }];
+        if (sid) conditions.push({ sid });
+        const existingUser = await User.findOne({ $or: conditions });
 
         if (existingUser) {
-            return res.status(400).json({ message: 'Email or SID already in use.' });
+            const field = existingUser.email === email ? 'Email' : String(existingUser.phone) === String(phone) ? 'Phone number' : 'SID';
+            return res.status(400).json({ message: `${field} already in use.` });
+        }
+
+        // Validate the referral code before creating anything
+        let referredBy = null;
+        if (referalCode) {
+            referredBy = await User.findOne({ referalCode });
+            if (!referredBy) return res.status(400).json({ message: "Invalid Referral Code" });
         }
 
         // Hash the password
@@ -57,8 +59,8 @@ export const registerUser = async (req, res) => {
         // Create a new user
         const user = new User({
             name,
-            sid,
-            referredBy: referalCode ? referalCode : "",
+            sid: role === 'Student' ? sid : undefined,
+            referredBy: referalCode,
             password: hashedPass,
             email,
             role,
@@ -67,13 +69,7 @@ export const registerUser = async (req, res) => {
         });
 
         
-        if (referalCode.length > 0) {
-            const referredByUsers = await User.find({ referalCode: referalCode });
-
-            if (referredByUsers.length === 0) return res.status(400).json({ message: "Invalid Referral Code" });
-
-            const referredBy = referredByUsers[0];
-
+        if (referredBy) {
             const referal = new Transaction({
                 userId: referredBy._id,
                 coinsEarned: 20,
@@ -99,11 +95,9 @@ export const registerUser = async (req, res) => {
             })
 
             await referal.save();
-            await user.save();
+            await referal_registered.save();
             await referredBy.save();
         }
-
-        log(user);
 
 
         // Save the user to the database
@@ -139,7 +133,7 @@ export const loginUser = async (req, res) => {
         // Determine if the credential is an email or sid
         let user;
         if (credential.includes("@")) {
-            user = await User.findOne({ email: credential }).populate("friendList.id").populate("shopId");
+            user = await User.findOne({ email: credential.trim().toLowerCase() }).populate("friendList.id").populate("shopId");
         } else {
             user = await User.findOne({ sid: credential }).populate("friendList.id").populate("shopId");
         }
@@ -191,9 +185,8 @@ export const logoutUser = async (req, res) => {
         res.cookie("token", "", { maxAge: 0 });
         res.status(200).json({ message: "User logged out." })
     } catch (err) {
-        // console.log(err);
-
-
+        console.error(err);
+        if (!res.headersSent) res.status(500).json({ message: "Internal Server Error" });
     }
 }
 
@@ -211,7 +204,8 @@ export const getProfile = async (req, res) => {
             user
         })
     } catch (error) {
-        // console.log(error);
+        console.error(error);
+        if (!res.headersSent) res.status(500).json({ message: "Internal Server Error" });
     }
 }
 
@@ -229,9 +223,8 @@ export const getTransactionHistory = async (req, res) => {
             transactions: transactions?.transactionHistory
         })
     } catch (error) {
-        // console.log(error);
-
-
+        console.error(error);
+        if (!res.headersSent) res.status(500).json({ message: "Internal Server Error" });
     }
 }
 
@@ -323,15 +316,16 @@ export const editProfile = async (req, res) => {
             user: await User.findById(userId).populate("friendList.id").select('-password'),
         })
     } catch (error) {
-        // console.log(error);
-
-
+        console.error(error);
+        if (!res.headersSent) res.status(500).json({ message: "Internal Server Error" });
     }
 };
 
 export const getAllUsers = async (req, res) => {
     try {
-        const users = await User.find().select('-password');
+        // Admins see full details; everyone else only sees what the friend search needs
+        const fields = req.user?.role === 'Admin' ? '-password' : 'name sid role';
+        const users = await User.find().select(fields);
         const shopkeepers = users.filter(user => user.role === 'Shopkeeper');
         const students = users.filter(user => user.role === 'Student');
         return res.status(200).json({

@@ -100,9 +100,8 @@ export const addProduct = async (req, res) => {
             newProduct
         })
     } catch (error) {
-        // log(error);
-
-
+        console.error(error);
+        if (!res.headersSent) res.status(500).json({ message: "Internal Server Error" });
     }
 }
 
@@ -110,16 +109,23 @@ export const deleteProduct = async (req, res) => {
     try {
         const {productId} = req.params;
 
-        if (!productId) res.status(400).json({message: "No Product ID found."});
+        if (!productId) return res.status(400).json({message: "No Product ID found."});
 
-        await Product.findByIdAndDelete(productId);
+        const product = await Product.findById(productId);
+        if (!product) return res.status(404).json({ message: "Product not found." });
+
+        // Only the shopkeeper who owns the product can delete it
+        if (product.shopkeeperId?.toString() !== req.user._id.toString()) {
+            return res.status(403).json({ message: "You can only delete your own products." });
+        }
+
+        await product.deleteOne();
 
         return res.status(200).json({
             message: "Product Deleted!",
         })
     } catch (error) {
-        // console.log(error);
-
-
+        console.error(error);
+        if (!res.headersSent) res.status(500).json({ message: "Internal Server Error" });
     }
 }

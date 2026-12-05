@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import bcrypt from 'bcrypt';
+import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 
 const userSchema = new mongoose.Schema({
@@ -34,6 +34,8 @@ const userSchema = new mongoose.Schema({
     type: String,
     required: true,
     unique: true,
+    lowercase: true,
+    trim: true,
   },
   phone: {
     type: Number,
@@ -129,7 +131,32 @@ const userSchema = new mongoose.Schema({
     required: false, 
     select: false 
   },
+  otpAttempts: {
+    type: Number,
+    default: 0,
+    select: false,
+  },
+  otpLastSent: {
+    type: Date,
+    select: false,
+  },
 });
+
+// Never send password or OTP data to the client
+userSchema.set('toJSON', {
+  transform: (_doc, ret) => {
+    delete ret.password;
+    delete ret.otp;
+    delete ret.otpExpires;
+    delete ret.otpAttempts;
+    delete ret.otpLastSent;
+    return ret;
+  },
+});
+
+userSchema.methods.toSafeJSON = function () {
+  return this.toJSON();
+};
 
 // to compare hashed passwords
 userSchema.methods.comparePassword = async function (password) {

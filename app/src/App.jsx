@@ -29,23 +29,27 @@ const App = () => {
   const { socket } = useContext(SocketContext);
 
   useEffect(() => {
-    socket.emit("join", { userId: user?._id });
-    socket.on("order-request", () => {
-      navigate("/liverequest");
-    })
-    socket.on("friendRequestReceived", (data) => {
-      setUser(data);
-    })
-    socket.on("friendDeleted", (data) => {
-      setUser(data);
-    })
-    socket.on("friendRequestApproved", (data) => {
-      setUser(data);
-    })
-    socket.on("transaction-event-trigger", (data) => {
-      setUser(data);
-    })
-  }, [user])
+    if (!user?._id) return;
+    const join = () => socket.emit("join", { token: localStorage.getItem("token") });
+    join();
+    socket.on("connect", join); // re-register after a reconnect (server restart, network drop)
+    return () => socket.off("connect", join);
+  }, [user?._id, socket]);
+
+  useEffect(() => {
+    const goToLiveRequest = () => navigate("/liverequest");
+    const updateUser = (data) => data && setUser(data);
+    const userEvents = ["friendRequestReceived", "friendDeleted", "friendRequestApproved", "transaction-event-trigger"];
+
+    socket.on("order-request", goToLiveRequest);
+    userEvents.forEach((ev) => socket.on(ev, updateUser));
+
+    // Remove listeners on cleanup so they are not added again and again
+    return () => {
+      socket.off("order-request", goToLiveRequest);
+      userEvents.forEach((ev) => socket.off(ev, updateUser));
+    };
+  }, [socket, navigate, setUser]);
   return (
     <div className='rounded-xl w-[390px] flex flex-col '>
       <Routes>

@@ -1,25 +1,26 @@
-import React, { useEffect } from 'react';
+import React, { useContext, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { UserDataContext } from '../context/UserContext';
 
 const UserProtectRoute = ({ children }) => {
   const navigate = useNavigate();
-  const token = localStorage.getItem('token');
-  const expiry = localStorage.getItem('expiryTime');
-  // const isVerified = localStorage.getItem('user') ? JSON.parse(localStorage.getItem('user')).verified : '';
-
-  if (new Date().getTime() > expiry) {
-    localStorage.removeItem('expiryTime');
-    localStorage.removeItem('user');
-    localStorage.removeItem('token');
-  }
+  const { setUser } = useContext(UserDataContext);
+  const expiry = Number(localStorage.getItem('expiryTime'));
+  const expired = !expiry || new Date().getTime() > expiry;
+  const token = expired ? null : localStorage.getItem('token');
 
   useEffect(() => {
     if (!token) {
+      // Session over: clear everything and go to login
+      localStorage.removeItem('expiryTime');
+      localStorage.removeItem('user');
+      localStorage.removeItem('token');
+      setUser(null);
       navigate('/login');
     }
-  }, [token, navigate]); // Dependencies ensure navigation happens when `token` changes.
+  }, [token, navigate, setUser]);
 
-  return token ? <>{children}</> : null; // Render children only if token exists.
+  return token ? <>{children}</> : null;
 };
 
 export default UserProtectRoute;

@@ -3,7 +3,7 @@ import Cart from '../models/cart.model.js';
 import Shop from '../models/shop.model.js';
 import Coupon from '../models/coupon.model.js';
 import Product from '../models/product.model.js';
-import bcrypt from 'bcrypt';
+import bcrypt from 'bcryptjs';
 import { log } from 'console';
 import Order from '../models/order.model.js';
 import Transaction from '../models/transaction.model.js';
@@ -158,9 +158,8 @@ export const applyCoupon = async (req, res) => {
 
 
     } catch (error) {
-        // log(error);
-
-
+        console.error(error);
+        if (!res.headersSent) res.status(500).json({ message: "Internal Server Error" });
     }
 };
 
@@ -287,6 +286,13 @@ export const sendRequest = async (req, res) => {
         // Validate orderId
         if (!orderId) {
             return res.status(400).json({ message: "No order ID provided." });
+        }
+
+        // Only the person who placed the order can send delivery requests for it
+        const ownOrder = await Order.findById(orderId).select('userId');
+        if (!ownOrder) return res.status(404).json({ message: "Order not found." });
+        if (ownOrder.userId?.toString() !== req.user._id.toString()) {
+            return res.status(403).json({ message: "This is not your order." });
         }
 
         // Fetch the order details and populate related fields

@@ -4,6 +4,33 @@
 
 UniMart is an innovative peer-to-peer food delivery application designed to streamline the process of ordering food and printing documents within a campus environment. The platform connects students and shopkeepers, allowing for efficient food delivery and convenient print-on-demand services.
 
+
+## Local Setup
+
+Needs Node 18+ and a MongoDB Atlas database.
+
+```bash
+npm install            # root helper (concurrently)
+npm run install:all    # installs server/ and app/
+```
+
+1. Copy `server/.env.example` to `server/.env` and fill it in.
+   - `EMAIL_PASS` must be a Gmail **App Password** (Google Account > Security > 2-Step Verification > App passwords).
+   - In MongoDB Atlas > Network Access, allow your IP.
+2. Copy `app/.env.example` to `app/.env` (defaults point at `http://localhost:4071`).
+   `VITE_FILESTACK_API_KEY` is only needed for PDF print uploads.
+3. Start both:
+
+```bash
+npm run dev            # API on :4071, app on :5173
+```
+
+### OTP email verification
+
+- `POST /api/v1/users/send-otp { email }`: emails a 6-digit code, valid 10 minutes, 60 s resend cooldown.
+- `POST /api/v1/users/verify-otp { email, otp }`: 5 wrong tries burn the code; only a hash is stored.
+- Sign-up and login of an unverified user send the code and open `/verifymail`, which has paste/autofill support and a resend timer.
+
 ## Features
 
 ### Food Delivery

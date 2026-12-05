@@ -17,9 +17,9 @@ const Register = () => {
   const [referalCode, setReferalCode] = useState("");
   const [referDisable, setReferDisable] = useState(false);
   const [address, setAddress] = useState("");
-  const [phone, setPhone] = useState(null);
+  const [phone, setPhone] = useState("");
 
-  const { user, setUser } = useContext(UserDataContext);
+  const { setUser } = useContext(UserDataContext);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -84,37 +84,21 @@ const Register = () => {
 
 
 
-      const endpoint = `${import.meta.env.VITE_USER_BASE_URL}/register`;
-      const res = await axios.post(endpoint, userPayload);
-      // console.log("Response:", res);
-
-
+      const res = await axios.post(`${import.meta.env.VITE_USER_BASE_URL}/register`, userPayload);
 
       localStorage.setItem("token", res.data.token);
+      localStorage.setItem("user", JSON.stringify(res.data.user));
+      localStorage.setItem("expiryTime", new Date().getTime() + 1000 * 60 * 60 * 24); // 1 day, same as the JWT
       setUser(res.data.user);
-      const time = new Date().getTime() + 1000 * 20 * 60; // 20min
-      localStorage.setItem("expiryTime", time);
 
-      // Send OTP to the user
+      // Send the OTP. If it fails, the OTP page has a "Resend" button, so still go there.
       try {
-        const otpRes = await axios.post(
-          `${import.meta.env.VITE_USER_BASE_URL}/send-otp`,
-          { email }
-        );
-
-        if (otpRes.status === 200) {
-          // OTP sent successfully
-          navigate(`/verifymail`);
-        } else {
-          setAlertMsg("Failed to send OTP.");
-        }
-      } catch (error) {
-        console.error("OTP sending failed:", error.response?.data || error);
-        setAlertMsg(error.response?.data.message || "Error sending OTP.");
+        await axios.post(`${import.meta.env.VITE_USER_BASE_URL}/send-otp`, { email: res.data.user.email });
+      } catch (otpError) {
+        console.error("OTP sending failed:", otpError.response?.data || otpError);
       }
 
-      // Redirect on success
-      navigate("/");
+      navigate("/verifymail");
     } catch (error) {
       // console.log("Error Response:", error?.response);
 
@@ -152,6 +136,7 @@ const Register = () => {
       <footer className="flex flex-col mt-6">
         <button
           onClick={registerHandler}
+          disabled={loading}
           className="bg-[#FF4539] text-white text-xl px-6 py-3 font-semibold rounded-full w-[80vw] mb-4 active:scale-95">
           Sign Up
         </button>

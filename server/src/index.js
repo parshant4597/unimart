@@ -1,43 +1,61 @@
+// Must be the first import: loads .env before any other module reads process.env
+import './polyfills.js';
+import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import http from 'http';
 import cookieParser from 'cookie-parser';
-import dotenv from 'dotenv';
-import { log } from 'console';
 import { connectDB } from '../config/db.js';
 import userRoutes from '../routes/user.routes.js';
 import productRoutes from '../routes/product.routes.js';
 import shopRoutes from '../routes/shop.routes.js';
 import cartRoutes from '../routes/cart.routes.js';
 import { initializeSocket } from './socket.js';
+import { verifyMailer } from '../controllers/otp.controller.js';
 
-dotenv.config();
+const REQUIRED_ENV = ['PORT', 'MONGO_URI', 'JWT_SECRET', 'EMAIL_USER', 'EMAIL_PASS'];
+const missing = REQUIRED_ENV.filter((key) => !process.env[key]);
+if (missing.length) {
+    console.error(`Missing in server/.env: ${missing.join(', ')}`);
+    process.exit(1);
+}
 
 const app = express();
 const server = http.createServer(app);
-const corsOptions = {
-    origin: "http://localhost:5173",
-    credentials: true,
-};
 
-initializeSocket(server);
+// CLIENT_URL can be a comma-separated list, e.g. "http://localhost:5173,https://unimart.vercel.app"
+const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
+    .split(',')
+    .map((o) => o.trim());
 
-app.use(cors()); //remove cors options for PORT
-app.use(express.urlencoded({extended: true}));
+app.use(cors({ origin: allowedOrigins, credentials: true }));
+app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use(cookieParser());
 
-// Database Connection
-connectDB();
+initializeSocket(server, allowedOrigins);
 
-// routes
+app.get('/', (_req, res) => res.json({ status: 'ok', service: 'UniMart API' }));
+
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/products', productRoutes);
 app.use('/api/v1/shops', shopRoutes);
 app.use('/api/v1/cart', cartRoutes);
 
-server.listen(process.env.PORT, () => {
-    log('Server has started.');
+app.use((_req, res) => res.status(404).json({ message: 'Route not found.' }));
 
+// Catches errors thrown in any route so the server never hangs or crashes
+app.use((err, _req, res, _next) => {
+    console.error(err);
+    res.status(500).json({ message: 'Internal Server Error' });
+});
 
-})
+const start = async () => {
+    await connectDB();
+    verifyMailer();
+    server.listen(process.env.PORT, () => {
+        console.log(`Server running on http://localhost:${process.env.PORT}`);
+    });
+};
+
+start();

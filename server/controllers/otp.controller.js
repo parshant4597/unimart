@@ -1,91 +1,145 @@
 import nodemailer from 'nodemailer';
 import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
 import User from '../models/user.model.js';
 
-// Generate OTP function
-const generateOtp = () => {
-    return crypto.randomInt(100000, 999999).toString(); // Generates a 6-digit OTP
+const OTP_TTL_MS = 10 * 60 * 1000;      // OTP valid for 10 minutes
+const RESEND_COOLDOWN_MS = 60 * 1000;   // wait 60 s between OTP emails
+const MAX_ATTEMPTS = 5;                 // wrong tries before the OTP is burnt
+
+// Created on first use so it always sees the values from .env
+// (Gmail needs a 16-letter App Password in EMAIL_PASS, not the normal password)
+let transporter;
+const getTransporter = () => {
+    if (!transporter) {
+        transporter = nodemailer.createTransport({
+            // Port 587 + STARTTLS: many college/office networks block 465
+            host: process.env.SMTP_HOST || 'smtp.gmail.com',
+            port: Number(process.env.SMTP_PORT) || 587,
+            secure: Number(process.env.SMTP_PORT) === 465,
+            connectionTimeout: 15000,
+            auth: {
+                user: process.env.EMAIL_USER,
+                pass: process.env.EMAIL_PASS,
+            },
+        });
+    }
+    return transporter;
 };
 
-// Send OTP to user's email
-export const sendOtp = async (req, res) => {
-    const { email } = req.body;
+// Checks the SMTP login once at startup so a wrong password shows in the console immediately
+export const verifyMailer = async () => {
+    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+        console.warn('EMAIL_USER / EMAIL_PASS missing in .env - OTP emails will fail.');
+        return;
+    }
+    try {
+        await getTransporter().verify();
+        console.log('Mail server is ready to send OTPs.');
+    } catch (err) {
+        console.error('Mail server login failed:', err.message);
+    }
+};
 
-    if (!email) return res.status(400).json({ message: "email?" });
+const generateOtp = () => crypto.randomInt(100000, 1000000).toString(); // 6 digits
 
-    // Generate OTP
-    const otp = generateOtp();
-    const otpExpires = Date.now() + 10 * 60 * 1000; // OTP expires in 10 minutes
-
-    // Store OTP and expiration time in the database (to verify later)
-    await User.findOneAndUpdate({ email }, { otp, otpExpires });
-
-    // Create a transporter for sending email
-    let transporter = nodemailer.createTransport({
-        host: 'smtp.gmail.com', // Replace with your SMTP server address
-        port: 587,                // Replace with the desired port (e.g., 465 for SMTPS)
-        secure: false,             // Set to true for port 465, false for other ports
-        auth: {
-            user: process.env.EMAIL_USER, // Replace with your email address
-            pass: process.env.EMAIL_PASS     // Replace with your email password or app-specific password
-        }
-    });
-
-    // Email message setup
-    const mailOptions = {
-        from: 'no-reply@unimart.com',
-        to: email,
-        subject: 'Verify Your Email Address : Unimart',
-        html: `
-        <div style="font-family: Arial, sans-serif; text-align: center; padding: 20px;">
-        <h2 style="color: #4CAF50;">Verify Your Email Address</h2>
+const otpEmailHtml = (otp) => `
+    <div style="font-family: Arial, sans-serif; text-align: center; padding: 20px;">
+        <h2 style="color: #FF4539;">Verify Your Email Address</h2>
         <p>Thank you for registering with UniMart!</p>
         <p>Your OTP code is:</p>
-        <h1 style="color: #333;">${otp}</h1>
+        <h1 style="color: #333; letter-spacing: 6px;">${otp}</h1>
         <p style="color: #888;">This OTP is valid for 10 minutes.</p>
         <p>If you did not request this, please ignore this email.</p>
-        <p>Best regards,</p>
-        <p>The UniMart Team</p>
-        </div>
-    `,
-    };
+        <p>Best regards,<br/>The UniMart Team</p>
+    </div>`;
 
-    // Send the email
-    transporter.sendMail(mailOptions, (error, info) => {
-        if (error) {
-            return res.status(400).json({error: error});
+// POST /api/v1/users/send-otp  { email }
+export const sendOtp = async (req, res) => {
+    try {
+        const email = req.body?.email?.trim().toLowerCase();
+        if (!email) return res.status(400).json({ message: 'Email is required.' });
+
+        const user = await User.findOne({ email }).select('+otpLastSent');
+        if (!user) return res.status(404).json({ message: 'No account found with this email.' });
+
+        if (user.isEmailVerified) {
+            return res.status(400).json({ message: 'Email is already verified.' });
         }
-        console.log('Email sent: ' + info.response);
-        return res.status(200).json({
-            message: "Email sent."
+
+        if (user.otpLastSent && Date.now() - user.otpLastSent.getTime() < RESEND_COOLDOWN_MS) {
+            const wait = Math.ceil((RESEND_COOLDOWN_MS - (Date.now() - user.otpLastSent.getTime())) / 1000);
+            return res.status(429).json({ message: `Please wait ${wait}s before requesting a new OTP.`, retryAfter: wait });
+        }
+
+        const otp = generateOtp();
+
+        await getTransporter().sendMail({
+            from: `"UniMart" <${process.env.EMAIL_USER}>`,
+            to: email,
+            subject: 'Verify Your Email Address : UniMart',
+            html: otpEmailHtml(otp),
         });
-    });
+
+        // Store only a hash of the OTP, never the plain code
+        user.otp = await bcrypt.hash(otp, 8);
+        user.otpExpires = new Date(Date.now() + OTP_TTL_MS);
+        user.otpAttempts = 0;
+        user.otpLastSent = new Date();
+        await user.save();
+
+        return res.status(200).json({ message: 'OTP sent to your email.', cooldown: RESEND_COOLDOWN_MS / 1000 });
+    } catch (error) {
+        console.error('sendOtp error:', error.message);
+        return res.status(500).json({ message: 'Could not send OTP email. Please try again.' });
+    }
 };
 
-// Verify OTP entered by the user
+// POST /api/v1/users/verify-otp  { email, otp }
 export const verifyOtp = async (req, res) => {
-    const { email, otp } = req.body;
+    try {
+        const email = req.body?.email?.trim().toLowerCase();
+        const otp = req.body?.otp?.toString().trim();
 
-    // Find the user by email and check if OTP exists and hasn't expired
-    const user = await User.findOne({ email }).select('+otp');
+        if (!email || !otp) return res.status(400).json({ message: 'Email and OTP are required.' });
+        if (!/^\d{6}$/.test(otp)) return res.status(400).json({ message: 'OTP must be 6 digits.' });
 
-    if (!user) {
-        return res.status(400).json({ message: 'User not found!' });
+        const user = await User.findOne({ email }).select('+otp +otpExpires +otpAttempts');
+        if (!user) return res.status(404).json({ message: 'User not found!' });
+
+        if (user.isEmailVerified) {
+            return res.status(200).json({ message: 'Email already verified.', user: user.toSafeJSON() });
+        }
+
+        if (!user.otp || !user.otpExpires) {
+            return res.status(400).json({ message: 'No OTP requested. Please request a new one.' });
+        }
+
+        if (Date.now() > user.otpExpires.getTime()) {
+            return res.status(400).json({ message: 'OTP has expired. Please request a new one.' });
+        }
+
+        if ((user.otpAttempts || 0) >= MAX_ATTEMPTS) {
+            return res.status(429).json({ message: 'Too many wrong attempts. Please request a new OTP.' });
+        }
+
+        const ok = await bcrypt.compare(otp, user.otp);
+        if (!ok) {
+            user.otpAttempts = (user.otpAttempts || 0) + 1;
+            await user.save();
+            return res.status(400).json({ message: `Invalid OTP. ${MAX_ATTEMPTS - user.otpAttempts} attempt(s) left.` });
+        }
+
+        user.isEmailVerified = true;
+        user.otp = undefined;
+        user.otpExpires = undefined;
+        user.otpAttempts = 0;
+        await user.save();
+
+        const fresh = await User.findById(user._id).populate('friendList.id', '-password').populate('shopId');
+        return res.status(200).json({ message: 'Email verified successfully!', user: fresh.toSafeJSON() });
+    } catch (error) {
+        console.error('verifyOtp error:', error.message);
+        return res.status(500).json({ message: 'Could not verify OTP. Please try again.' });
     }
-
-    if (user.otp !== otp.toString()) {
-        return res.status(400).json({ message: 'Invalid OTP.' });
-    }
-
-    if (Date.now() > user.otpExpires) {
-        return res.status(400).json({ message: 'OTP has expired. Please request a new one.' });
-    }
-
-    // OTP is valid, proceed with email verification
-    user.isEmailVerified = true; // Assuming you have an `isVerified` field for the user
-    user.otp = null; // Clear OTP after successful verification
-    user.otpExpires = null; // Clear OTP expiration time
-    await user.save();
-
-    return res.status(200).json({ message: 'Email verified successfully!', user: user });
 };

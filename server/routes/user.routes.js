@@ -1,32 +1,35 @@
 import express from 'express';
 import { addFriend, deleteFriend, editProfile, getAllUsers, getOrdersForShop, getProfile, getTransactionHistory, loginUser, logoutUser, registerUser, sendFriendRequest, startAcceptingOrders } from '../controllers/user.controller.js';
-import { protectRoute } from '../middlewares/auth.user.js';
+import { auth, protectRoute, actAsSelf, requireRole } from '../middlewares/auth.user.js';
 import { transferCoins, verifyShop } from '../controllers/admin.controller.js';
 import { sendOtp, verifyOtp } from '../controllers/otp.controller.js';
 
 const router = express.Router();
 
-router.post('/register', registerUser)
-router.post('/login', loginUser)
-router.post('/edit', editProfile)
-router.get('/logout', logoutUser)
-router.get('/profile/:userId', getProfile)
-router.get('/transactions/:userId', getTransactionHistory)
-router.get('/orders/:userId', getOrdersForShop)
-router.post('/accept-orders', startAcceptingOrders)
-router.get('/all', getAllUsers)
+// PUBLIC
+router.post('/register', registerUser);
+router.post('/login', loginUser);
+router.get('/logout', logoutUser);
 router.post('/send-otp', sendOtp);
 router.post('/verify-otp', verifyOtp);
 
-// FRIENDS
+// LOGGED IN (profile works before OTP too, so the app can refresh the user)
+router.get('/profile/:userId', protectRoute, actAsSelf, getProfile);
 
-router.post('/send-request', sendFriendRequest)
-router.post('/add-friend', addFriend)
-router.post('/remove-friend', deleteFriend)
+// LOGGED IN + VERIFIED, own account only
+router.post('/edit', ...auth, editProfile);
+router.get('/transactions/:userId', ...auth, getTransactionHistory);
+router.get('/orders/:userId', ...auth, requireRole('Shopkeeper'), getOrdersForShop);
+router.post('/accept-orders', ...auth, requireRole('Student'), startAcceptingOrders);
+router.get('/all', ...auth, getAllUsers);
+
+// FRIENDS
+router.post('/send-request', ...auth, sendFriendRequest);
+router.post('/add-friend', ...auth, addFriend);
+router.post('/remove-friend', ...auth, deleteFriend);
 
 // ADMIN
-router.post('/verify-shop', verifyShop);
-// router.post('/reject-shop', verifyShop);
-router.post('/transfer-points', transferCoins);
+router.post('/verify-shop', ...auth, requireRole('Admin'), verifyShop);
+router.post('/transfer-points', ...auth, requireRole('Admin'), transferCoins);
 
 export default router;

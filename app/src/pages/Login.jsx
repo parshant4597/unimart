@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from "react";
+import React, { useContext, useState } from "react";
 import InputVal from "../components/General/InputVal";
 import { Link, useNavigate } from "react-router-dom";
 import ErrorPop from "../components/General/ErrorPop";
@@ -7,7 +7,7 @@ import Loading from "../components/General/Loading";
 import { UserDataContext } from "../context/UserContext";
 
 const Login = () => {
-  const { user, setUser } = useContext(UserDataContext);
+  const { setUser } = useContext(UserDataContext);
   const [credential, setCredential] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -16,7 +16,7 @@ const Login = () => {
   const navigate = useNavigate();
 
   const loginHandler = async (e) => {
-    e.preventDefault();
+    e?.preventDefault();
     setError("");
 
     if (!credential || !password) {
@@ -27,60 +27,34 @@ const Login = () => {
     try {
       setLoading(true);
 
-      const endpoint = `${import.meta.env.VITE_USER_BASE_URL}/login`;
-      const res = await axios.post(endpoint, { credential, password });
-      // Handle success (e.g., save token, redirect)
-      if (res.status === 200) {
-        // console.log(res);
+      const res = await axios.post(`${import.meta.env.VITE_USER_BASE_URL}/login`, { credential, password });
+      const loggedInUser = res.data.user;
 
+      localStorage.setItem("token", res.data.token);
+      localStorage.setItem("user", JSON.stringify(loggedInUser));
+      localStorage.setItem("expiryTime", new Date().getTime() + 1000 * 60 * 60 * 24); // 1 day, same as the JWT
+      setUser(loggedInUser);
 
-        localStorage.setItem('token', res.data.token);
-        setUser(res.data.user);
-        localStorage.setItem('user', JSON.stringify(res.data.user)); // change this with context
-        const time = new Date().getTime() + 1000 * 20 * 60; //20min
-        localStorage.setItem('expiryTime', time);
-
-        if (user?.isEmailVerified === false) {
-          // Send OTP to the user
-          try {
-            const otpRes = await axios.post(
-              `${import.meta.env.VITE_USER_BASE_URL}/send-otp`,
-              { email: user.email }
-            );
-
-            if (otpRes.status === 200) {
-              // OTP sent successfully
-              navigate(`/verifymail`);
-            } else {
-              setAlertMsg("Failed to send OTP.");
-            }
-          } catch (error) {
-            console.error("OTP sending failed:", error.response?.data || error);
-            setAlertMsg(error.response?.data.message || "Error sending OTP.");
+      if (!loggedInUser?.isEmailVerified) {
+        // Email not verified yet: send a fresh OTP and go to the OTP page.
+        // A 429 (cooldown) just means a code was sent a moment ago, so still go ahead.
+        try {
+          await axios.post(`${import.meta.env.VITE_USER_BASE_URL}/send-otp`, { email: loggedInUser.email });
+        } catch (otpError) {
+          if (otpError.response?.status !== 429) {
+            console.error("OTP sending failed:", otpError.response?.data || otpError);
           }
         }
+        return navigate("/verifymail");
+      }
 
-        return navigate("/")
-      };
+      return navigate("/");
     } catch (error) {
       setError(error.response?.data?.message || "An error occurred during login.");
     } finally {
       setLoading(false);
     }
   };
-
-  const handleKeyPress = (e) => {
-    if (e.key === "Enter") {
-      loginHandler(e);
-    }
-  };
-
-  useEffect(() => {
-    window.addEventListener("keydown", handleKeyPress);
-    return () => {
-      window.removeEventListener("keydown", handleKeyPress);
-    };
-  }, []);
 
   return (
     <div className="flex h-screen flex-col items-center justify-center">
@@ -96,7 +70,7 @@ const Login = () => {
           We are happy to welcome you! Kindly fill the required details
         </p>
       </header>
-      <main className="mt-6">
+      <form id="login-form" onSubmit={loginHandler} className="mt-6">
         <InputVal
           value={credential}
           onChange={(e) => setCredential(e.target.value)}
@@ -113,10 +87,13 @@ const Login = () => {
           {loading && <Loading />}
           {error && <ErrorPop text={error} />}
         </div>
-      </main>
+        <button type="submit" className="hidden" />
+      </form>
       <footer className="flex flex-col mt-6">
         <button
-          onClick={loginHandler}
+          type="submit"
+          form="login-form"
+          disabled={loading}
           className="bg-[#FF4539] text-white text-xl px-6 py-3 font-bold rounded-full w-80 mb-4 active:scale-95">
           Sign in
         </button>

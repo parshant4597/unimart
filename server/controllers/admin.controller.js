@@ -18,9 +18,8 @@ export const verifyShop = async (req, res) => {
             shop, user
         })
     } catch (error) {
-        // console.log(error);
-
-
+        console.error(error);
+        if (!res.headersSent) res.status(500).json({ message: "Internal Server Error" });
     }
 }
 
@@ -35,14 +34,14 @@ export const transferCoins = async (req, res) => {
         const user = await User.findOne({sid: userSID});
         const admin = await User.findById(adminId);
 
+        if (!user || !admin) return res.status(404).json({
+            message: "User not found."
+        });
+
         const validPassword = await admin.comparePassword(password);
 
         if (!validPassword) return res.status(400).json({
             message: "Invalid password."
-        });
-
-        if (!user || !admin) return res.status(404).json({
-            message: "User not found."
         });
 
         if (admin.role !== "Admin") return res.status(400).json({
@@ -94,6 +93,7 @@ export const transferCoins = async (req, res) => {
             user
         });
     } catch (error) {
-        console.log(error);
+        console.error(error);
+        if (!res.headersSent) res.status(500).json({ message: "Internal Server Error" });
     }
 }

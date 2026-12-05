@@ -1,13 +1,12 @@
 import mongoose from 'mongoose';
-import { log } from 'console';
 
-export const connectDB = async (req, res) => {
+export const connectDB = async () => {
     try {
         await mongoose.connect(process.env.MONGO_URI);
-        log('Database is connected.');
-
-
+        console.log(`Database is connected (${mongoose.connection.name}).`);
     } catch (error) {
-        log(error);
+        console.error('Database connection failed:', error.message);
+        console.error('Check MONGO_URI and that your IP is allowed in MongoDB Atlas > Network Access.');
+        process.exit(1);
     }
-}
+};

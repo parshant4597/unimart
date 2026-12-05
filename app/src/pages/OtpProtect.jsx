@@ -2,30 +2,22 @@ import React, { useContext, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { UserDataContext } from '../context/UserContext';
 
+// Lets the page render only for a logged-in user whose email is verified
 const OTPprotect = ({ children }) => {
-  const { user, setUser } = useContext(UserDataContext);
+  const { user } = useContext(UserDataContext);
   const navigate = useNavigate();
   const token = localStorage.getItem('token');
-  const expiry = localStorage.getItem('expiryTime');
-  const isVerified = user?.isEmailVerified;
-
-  if (new Date().getTime() > expiry) {
-    localStorage.removeItem('expiryTime');
-    localStorage.removeItem('user');
-    localStorage.removeItem('token');
-    setUser('');
-  }
+  const isVerified = Boolean(user?.isEmailVerified);
 
   useEffect(() => {
-    if (!token) {
+    if (!token || !user) {
       navigate('/login');
-    }
-    if (!isVerified) {
+    } else if (!isVerified) {
       navigate('/verifymail');
     }
-  }, [token, navigate, isVerified]); // Dependencies ensure navigation happens when `token` changes.
+  }, [token, user, isVerified, navigate]);
 
-  return token && isVerified ? <>{children}</> : null; // Render children only if token exists.
+  return token && isVerified ? <>{children}</> : null;
 };
 
 export default OTPprotect;

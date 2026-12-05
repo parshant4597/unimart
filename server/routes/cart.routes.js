@@ -1,28 +1,30 @@
 import express from 'express';
-import { protectRoute } from '../middlewares/auth.user.js';
+import { auth, requireRole } from '../middlewares/auth.user.js';
 import { addToCart, cancelOrder, confirmOrder, findAOrder, getActiveOrdersByDeliveryPerson, getCart, getOrderHistory, markOrderForPickup, markOrderOutForDelivery, orderCart, processOrderDelivery, removeItemFromCart, sendRequest } from '../controllers/cart.controller.js';
 import { postPrintOrder } from '../controllers/printer.controller.js';
 
 const router = express.Router();
+const shopkeeper = [...auth, requireRole('Shopkeeper')];
+const student = [...auth, requireRole('Student')];
 
-router.get('/getcart/:userId', getCart);
-router.post('/add', addToCart);
-router.post('/remove', removeItemFromCart);
+// Every cart/order route needs a logged-in, verified user acting for themselves
+router.get('/getcart/:userId', ...auth, getCart);
+router.post('/add', ...student, addToCart);
+router.post('/remove', ...student, removeItemFromCart);
 
-router.post('/order', orderCart);
-// router.post('/order/process', processOrder);
-router.get('/order/:userId', findAOrder);
-router.get('/order/delivery/:deliveryPersonId', getActiveOrdersByDeliveryPerson);
+router.post('/order', ...student, orderCart);
+router.get('/order/history/:userId', ...auth, getOrderHistory);
+router.get('/order/delivery/:deliveryPersonId', ...student, getActiveOrdersByDeliveryPerson);
+router.get('/order/:userId', ...auth, findAOrder);
 
-router.post('/order/request', sendRequest);
-router.post('/order/confirm', confirmOrder);
-router.post('/order/cancel', cancelOrder); 
-router.post('/order/markForPickup', markOrderForPickup); 
-router.post('/order/markForDelivery', markOrderOutForDelivery);
-router.post('/order/markDelivered', processOrderDelivery);
-router.get('/order/history/:userId', getOrderHistory)
+router.post('/order/request', ...student, sendRequest);
+router.post('/order/confirm', ...student, confirmOrder);
+router.post('/order/cancel', ...shopkeeper, cancelOrder);
+router.post('/order/markForPickup', ...shopkeeper, markOrderForPickup);
+router.post('/order/markForDelivery', ...student, markOrderOutForDelivery);
+router.post('/order/markDelivered', ...student, processOrderDelivery);
 
-// Printing Routes
+// Printing
+router.post('/print/request', ...student, postPrintOrder);
 
-router.post('/print/request', postPrintOrder);
 export default router;
