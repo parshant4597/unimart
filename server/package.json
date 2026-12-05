@@ -6,7 +6,9 @@
   "type": "module",
   "scripts": {
     "start": "node src/index.js",
-    "dev": "nodemon src/index.js"
+    "dev": "nodemon src/index.js",
+    "seed:test": "node scripts/seed-test-data.js",
+    "test:flow": "node scripts/test-flow.js"
   },
   "keywords": [],
   "author": "",

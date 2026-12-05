@@ -296,14 +296,15 @@ export const sendRequest = async (req, res) => {
             return res.status(400).json({ message: "Delivery Partner already assigned." });
         }
 
-        // Filter approved friends
-        const placedByFriends = order.userId.friendList.filter(
+        // Filter approved friends (read from the logged-in customer, so the
+        // friend list is not sent to delivery people inside the order)
+        const placedByFriends = (req.user.friendList || []).filter(
             (friend) => friend.status === 'Approved' && friend.id.toString() !== order.userId._id.toString()
         );
 
         const populatedFriends = await Promise.all(
             placedByFriends.map(async (friend) => {
-                const populatedFriend = await User.findById(friend.id).select('-password');
+                const populatedFriend = await User.findById(friend.id).select('_id');
                 return {
                     populatedFriend,
                 };
@@ -332,7 +333,7 @@ export const sendRequest = async (req, res) => {
         const deliveryFee = Math.ceil(0.08 * totalFee);
 
         // Find all users who agree to deliver and exclude the order's owner
-        const users = await User.find({ agreesToDeliver: true, role: 'Student' }).select('-password');
+        const users = await User.find({ agreesToDeliver: true, role: 'Student' }).select('_id');
         const filteredUsers = users.filter(
             (user) => user._id.toString() !== order.userId._id.toString()
         );
@@ -625,8 +626,13 @@ export const processOrderDelivery = async (req, res) => {
             User.findOne({ shopId: order.shopId })
         ]);
 
+        if (!shopkeeper || !admin) {
+            return res.status(500).json({ message: "Shop owner or admin account not found." });
+        }
+
         user.coins -= totalOrderValue;
         deliveryPerson.coins += totalDeliveryPersonEarnings;
+        shopkeeper.coins += totalShopKeeperEarnings; // was missing: the shop never received its money
         admin.coins += totalAdminEarnings;
 
         const transactions = await Promise.all([
