@@ -5,6 +5,8 @@ import ErrorPop from "../components/General/ErrorPop";
 import axios from "axios";
 import Loading from "../components/General/Loading";
 import { UserDataContext } from "../context/UserContext";
+import AuthLayout from "../components/General/AuthLayout";
+import { AiOutlineUser, AiOutlineLock } from "react-icons/ai";
 
 const Login = () => {
   const { setUser } = useContext(UserDataContext);
@@ -57,56 +59,38 @@ const Login = () => {
   };
 
   return (
-    <div className="flex h-screen flex-col items-center justify-center">
-      <header className="flex flex-col items-center justify-center">
-        <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" fill="none" viewBox="0 0 40 40">
-          <path fill="#F06225" d="M20 0c11.046 0 20 8.954 20 20v14a6 6 0 0 1-6 6H21v-8.774c0-2.002.122-4.076 1.172-5.78a10 10 0 0 1 6.904-4.627l.383-.062a.8.8 0 0 0 0-1.514l-.383-.062a10 10 0 0 1-8.257-8.257l-.062-.383a.8.8 0 0 0-1.514 0l-.062.383a9.999 9.999 0 0 1-4.627 6.904C12.85 18.878 10.776 19 8.774 19H.024C.547 8.419 9.29 0 20 0Z"></path>
-          <path fill="#F06225" d="M0 21h8.774c2.002 0 4.076.122 5.78 1.172a10.02 10.02 0 0 1 3.274 3.274C18.878 27.15 19 29.224 19 31.226V40H6a6 6 0 0 1-6-6V21ZM40 2a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z"></path>
-        </svg>
-        <h1 className="font-bold text-2xl mt-2 text-center mb-3">
-          Welcome to UniMart!
-        </h1>
-        <p className="text-center text-sm text-gray-600 text-wrap px-12">
-          We are happy to welcome you! Kindly fill the required details
-        </p>
-      </header>
-      <form id="login-form" onSubmit={loginHandler} className="mt-6">
+    <AuthLayout title="Welcome back 👋" subtitle="Sign in with your SID or email to continue.">
+      <form onSubmit={loginHandler} noValidate>
         <InputVal
           value={credential}
           onChange={(e) => setCredential(e.target.value)}
-          fieldVal={"SID/Email"}
-          type={"text"}
+          fieldVal="SID or Email"
+          placeholder="e.g. 22104001 or you@college.edu"
+          autoComplete="username"
+          icon={AiOutlineUser}
+          type="text"
         />
         <InputVal
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          fieldVal={"Password"}
-          type={"password"}
+          fieldVal="Password"
+          placeholder="Your password"
+          autoComplete="current-password"
+          icon={AiOutlineLock}
+          type="password"
         />
-        <div className="flex justify-center">
-          {loading && <Loading />}
-          {error && <ErrorPop text={error} />}
-        </div>
-        <button type="submit" className="hidden" />
-      </form>
-      <footer className="flex flex-col mt-6">
-        <button
-          type="submit"
-          form="login-form"
-          disabled={loading}
-          className="bg-[#FF4539] text-white text-xl px-6 py-3 font-bold rounded-full w-80 mb-4 active:scale-95">
-          Sign in
+        {error && <ErrorPop text={error} />}
+        <button type="submit" disabled={loading} className="btn-primary w-full mt-4 text-lg">
+          {loading ? <Loading size="sm" light /> : "Sign in"}
         </button>
-        <p className="text-center">
-          Not registered yet? Click
-          <Link
-            to="/register"
-            className="text-center text-[#FF4539] cursor-pointer font-bold ml-1">
-            here
-          </Link>
-        </p>
-      </footer>
-    </div>
+      </form>
+      <p className="text-center text-gray-600 mt-6">
+        New to UniMart?
+        <Link to="/register" className="text-brand font-semibold ml-1 hover:underline">
+          Create an account
+        </Link>
+      </p>
+    </AuthLayout>
   );
 };
 

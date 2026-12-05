@@ -1,195 +1,223 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import Restaurant from "../components/HomePage/Restaurant";
 import axios from 'axios'
-import BottomNav from "../components/General/BottomNav";
-import ErrorPop from "../components/General/ErrorPop"
 import { SocketContext } from '../context/SocketContext.jsx';
 import { Link, useNavigate } from 'react-router-dom';
 import ShopLiveOrder from "../components/HomePage/ShopLiveOrder.jsx";
 import { UserDataContext } from '../context/UserContext.jsx'
 import printingPhoto from '../assets/printer.avif'
 import ShopPrintOrders from "../components/HomePage/ShopPrintOrders.jsx";
+import { CardSkeleton } from "../components/UI/Skeleton.jsx";
+import EmptyState from "../components/UI/EmptyState.jsx";
+import { FiSearch, FiArrowRight } from "react-icons/fi";
+import { MdStorefront } from "react-icons/md";
+import { IoBagCheckOutline } from "react-icons/io5";
 
-function App() {
+const HERO = "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6d/Good_Food_Display_-_NCI_Visuals_Online.jpg/1280px-Good_Food_Display_-_NCI_Visuals_Online.jpg";
+
+const greeting = () => {
+  const h = new Date().getHours();
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  return "Good evening";
+};
+
+function HomePage() {
   const [restaurants, setRestaurants] = useState([]);
+  const [loadingShops, setLoadingShops] = useState(true);
   const [shopOrders, setShopOrders] = useState([]);
-  const [shopType, setShopType] = useState("food");
+  const [loadingOrders, setLoadingOrders] = useState(true);
+  const [query, setQuery] = useState("");
 
-  const { user, setUser } = useContext(UserDataContext);
+  const { user } = useContext(UserDataContext);
+  const { socket } = useContext(SocketContext);
+  const navigate = useNavigate();
+  const shopType = user?.shopType;
+  const firstName = user?.name?.split(" ")[0] || "";
 
   useEffect(() => {
-    setShopType(user?.shopType);
-    if (user?.role === 'Admin') return navigate('/admininsights');
-  }, [user]);
+    if (user?.role === 'Admin') navigate('/admininsights');
+  }, [user?.role]);
 
-  const sortOrders = (orders) => {
-    return [...orders].sort(
-      (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
-    );
-  }
+  const sortOrders = (orders = []) =>
+    [...orders].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
   const getShopOrders = async () => {
-    if (user?.role !== "Shopkeeper") return; // only shopkeepers have shop orders
-    if (user?.shopType === "print") {
-      try {
-        const res = await axios.get(`${import.meta.env.VITE_SHOP_BASE_URL}/get-print-orders/${user?._id}`);
-        setShopOrders(sortOrders(res.data.orders));
-      } catch (error) {
-        console.log(error);
-      }
-    } else {
-      try {
-        const res = await axios.get(`${import.meta.env.VITE_USER_BASE_URL}/orders/${user?._id}`);
-        setShopOrders(sortOrders(res.data.orders));
-      } catch (error) {
-        console.log(error)
-      }
+    if (user?.role !== "Shopkeeper") return setLoadingOrders(false);
+    try {
+      const url = user?.shopType === "print"
+        ? `${import.meta.env.VITE_SHOP_BASE_URL}/get-print-orders/${user?._id}`
+        : `${import.meta.env.VITE_USER_BASE_URL}/orders/${user?._id}`;
+      const res = await axios.get(url);
+      setShopOrders(sortOrders(res.data.orders));
+    } catch (error) {
+      console.log(error);
+    } finally {
+      setLoadingOrders(false);
     }
-  }
+  };
 
   const getShops = async () => {
-    const response = await axios.get(`${import.meta.env.VITE_SHOP_BASE_URL}/get-shops`);
-    setRestaurants(response.data.shops.filter((shop) => shop?.shopType === "food"));
-  }
+    if (user?.role !== "Student") return setLoadingShops(false);
+    try {
+      const response = await axios.get(`${import.meta.env.VITE_SHOP_BASE_URL}/get-shops`);
+      setRestaurants(response.data.shops.filter((shop) => shop?.shopType === "food"));
+    } catch (error) {
+      console.log(error);
+    } finally {
+      setLoadingShops(false);
+    }
+  };
 
   useEffect(() => {
     getShops();
     getShopOrders();
-  }, [user?._id]); // fetch once (was re-fetching in an endless loop)
-
-  const { socket } = useContext(SocketContext);
-  const navigate = useNavigate();
+  }, [user?._id]);
 
   useEffect(() => {
     // App.jsx already joins the socket with the login token
     const onAccepted = () => {
-      if (user?.role === "Shopkeeper") {
-        getShopOrders();
-        navigate('/');
-      }
+      if (user?.role === "Shopkeeper") getShopOrders();
     };
     socket.on("order-accepted", onAccepted);
     return () => socket.off("order-accepted", onAccepted);
   }, [user?._id]);
 
-  console.log("Print ", shopOrders);
+  const visibleShops = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return q ? restaurants.filter((r) => r.shopName?.toLowerCase().includes(q)) : restaurants;
+  }, [restaurants, query]);
 
-  return (
-    <>
-      {/* Decorations */}
-      <img className="absolute h-54 w-full object-contain top-0 rounded-b-xl opacity-100 -z-10" src={"https://media.istockphoto.com/id/1190059388/vector/white-splash-on-blue-background-forest-during-a-snow-storm-at-night-christmas-tree.jpg?s=612x612&w=0&k=20&c=6ihDcTPbePYGPhRWt458eQPKvC8kWn2Dv4BR2lTdZTI="} alt="" />
-      {/* <img className="absolute h-54 w-full object-contain top-0 rounded-b-xl opacity-30 -z-10" src={confetti} alt="" /> */}
-      {/* show this to student, hidden for ADMIN and SHOPKEEPER */}
-      <div className={user.role !== "Student" ? "hidden" : "px-4 py-5 h-full"}>
-        {/* Header Section */}
-        <header className="flex justify-between items-center mb-8">
-          <div className="heading">
-            <h1 className="text-2xl text-white font-bold pl-2">Explore Your Meals</h1>
-            <h1 className="text-3xl text-white font-bold pl-2">With UniMart!</h1>
+  if (!user) return null;
+
+  /* ---------------- Student ---------------- */
+  if (user.role === "Student") {
+    return (
+      <div className="page">
+        {/* Greeting */}
+        <header className="flex justify-between items-center mb-5">
+          <div>
+            <p className="text-gray-500">{greeting()}, {firstName} 👋</p>
+            <h1 className="page-title">What are you craving today?</h1>
           </div>
-          <div className="text-2xl font-semibold flex justify-center items-center w-12 h-12 rounded-full border-2 ml-2 text-blue-600 border-black bg-blue-200">
-            {user?.name[0]}
-          </div>
+          <Link to="/userpage" className="lg:hidden w-11 h-11 shrink-0 rounded-full bg-gradient-to-br from-brand to-orange-400 text-white font-bold flex items-center justify-center">
+            {user?.name?.[0]}
+          </Link>
         </header>
 
-        {/* Cover Image Section */}
-        <section className="coverImageContainer flex justify-center items-center relative mb-8">
-          <img
-            src="https://www.shutterstock.com/image-vector/delicious-homemade-burger-splashing-cola-600nw-1805776183.jpg"
-            alt="burger"
-            className="h-56 w-full border shadow-lg shadow-white max-w-xl rounded-3xl"
+        {/* Hero + Print promo */}
+        <div className="grid gap-4 lg:grid-cols-3 mb-8">
+          <section className="relative lg:col-span-2 h-48 lg:h-60 rounded-3xl overflow-hidden shadow-card group">
+            <img src={HERO} alt="Fresh food" className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+            <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/30 to-transparent" />
+            <div className="relative h-full flex flex-col justify-end p-5 lg:p-8 text-white">
+              <span className="text-xs uppercase tracking-wider bg-brand w-fit px-2 py-1 rounded-md mb-2">Campus delivery</span>
+              <h2 className="text-2xl lg:text-4xl font-bold leading-tight">Hot food from your<br className="hidden sm:block" /> campus, no queue.</h2>
+              <p className="text-white/80 text-sm lg:text-base mt-1">Order now, a friend picks it up on the way.</p>
+            </div>
+          </section>
+
+          <Link to="/pdf" className="card-hover group relative overflow-hidden rounded-3xl bg-[#292420] text-white p-5 flex lg:flex-col justify-between items-center lg:items-start h-32 lg:h-60">
+            <span className="flex flex-col z-10">
+              <span className="text-xs text-yellow-500 font-semibold uppercase tracking-wider">Introducing</span>
+              <span className="text-2xl lg:text-3xl text-yellow-400 font-bold">Print on Demand</span>
+              <span className="text-sm text-yellow-500/90 mt-1">Choose, upload, submit, collect!</span>
+              <span className="hidden lg:inline-flex items-center gap-1 mt-4 text-sm font-semibold text-white group-hover:gap-2 transition-all">
+                Start printing <FiArrowRight />
+              </span>
+            </span>
+            <img className="h-24 lg:h-32 lg:absolute lg:right-2 lg:bottom-2 transition-transform group-hover:scale-110 group-hover:-rotate-3" src={printingPhoto} alt="" />
+          </Link>
+        </div>
+
+        {/* Shops */}
+        <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <h2 className="text-xl font-bold">
+            Places to eat {!loadingShops && <span className="text-gray-400 font-medium text-base">({visibleShops.length})</span>}
+          </h2>
+          <label className="relative sm:w-72">
+            <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search shops"
+              className="input pl-9 py-2.5"
+            />
+          </label>
+        </section>
+
+        {loadingShops ? (
+          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            {[0, 1, 2].map((i) => <CardSkeleton key={i} />)}
+          </div>
+        ) : visibleShops.length === 0 ? (
+          <EmptyState
+            icon={MdStorefront}
+            title={query ? "No shop matches that" : "No shops open yet"}
+            text={query ? "Try a different name." : "Shops will show up here once they are approved."}
           />
-        </section>
-
-        {/* Print on Demand */}
-        <Link to={'/pdf'} className="overflow-hidden flex px-3 pr-2 justify-between items-center relative mb-6 transition-colors bg-[#292420] text-white h-28 border-2 border-gray-100 rounded-xl py-2 shadow-md shadow-gray-400 active:scale-95">
-          <span className="flex flex-col text-left">
-            <h1 className="text-sm text-yellow-500 font-semibold italic ">Introducing UniMart's</h1>
-            <h1 className="text-2xl text-yellow-400 italic font-bold">Print on Demand</h1>
-            <h1 className="text-sm text-yellow-500 font-semibold italic">Choose, Upload, Submit, Collect!</h1>
-          </span>
-          <img className="h-28" src={printingPhoto} alt="" />
-        </Link>
-
-        {/* Recommended Section */}
-        <section className="flex justify-between items-center mb-6 py-2 rounded-lg">
-          <h2 className="text-xl font-semibold">{!restaurants ? "" : "Recommended For You"}</h2>
-        </section>
-
-        {/* Restaurants List */}
-        <section className="restaurantList flex flex-col items-center justify-center gap-6">
-          {restaurants.length == 0 && (
-            <ErrorPop text={"No Restaurants Found in your Area!"} />
-          )}
-          {restaurants && restaurants.map((restaurant) => {
-            return (
+        ) : (
+          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            {visibleShops.map((restaurant, i) => (
               <Restaurant
                 key={restaurant._id}
                 restaurantId={restaurant._id}
                 restaurantImage={restaurant.shopImage}
                 restaurantName={restaurant.shopName}
                 rating={4.4}
+                style={{ animationDelay: `${i * 60}ms`, animationFillMode: "both" }}
               />
-            )
-          })}
-        </section>
-        <div className="w-full h-20">
-        </div>
-        <BottomNav />
+            ))}
+          </div>
+        )}
       </div>
-      {/* show this to shopkeeper, hidden for ADMIN and STUDENT */}
-      <div className={user.role !== "Shopkeeper" ? "hidden" : "px-4 py-5 h-full"}>
-        {/* Header Section */}
-        <header className="flex justify-between items-center mb-8">
-          <div className="heading">
-            <h1 className="text-2xl text-white font-bold pl-2">Explore Your Orders</h1>
-            <h1 className="text-2xl text-white font-bold pl-2">With UniMart!</h1>
-          </div>
-          <div className="text-2xl font-semibold flex justify-center items-center w-12 h-12 rounded-full border-2 ml-2 text-blue-600 border-black bg-blue-200">
-            {user?.name[0]}
-          </div>
-        </header>
+    );
+  }
 
-        {/* Cover Image Section */}
-        <section className="coverImageContainer flex justify-center items-center relative mb-8">
-          <img
-            src="https://www.shutterstock.com/image-vector/delicious-homemade-burger-splashing-cola-600nw-1805776183.jpg"
-            alt="burger"
-            className="h-56 shadow-lg shadow-white border w-full max-w-xl rounded-3xl"
-          />
-        </section>
+  /* ---------------- Shopkeeper ---------------- */
+  return (
+    <div className="page">
+      <header className="flex justify-between items-center mb-6">
+        <div>
+          <p className="text-gray-500">{greeting()}, {firstName} 👋</p>
+          <h1 className="page-title">Live orders</h1>
+        </div>
+        <Link to="/userpage" className="lg:hidden w-11 h-11 shrink-0 rounded-full bg-gradient-to-br from-brand to-orange-400 text-white font-bold flex items-center justify-center">
+          {user?.name?.[0]}
+        </Link>
+      </header>
 
-        {/* Live Order Section */}
-        <section className="flex justify-between items-center mb-2 py-2 rounded-lg">
-          <h2 className="text-xl font-semibold">{"Live Orders"}</h2>
-        </section>
-        <div className="w-full text-white flex justify-evenly text-sm">
-          <span className="bg-green-600 py-1 px-3 rounded-lg">
-            Marked For Delivery
-          </span>
-          <span className="bg-orange-600 py-1 px-3 rounded-lg">
-            To be delivered
-          </span>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div className="card p-4">
+          <p className="text-sm text-gray-500">Open orders</p>
+          <p className="text-2xl font-bold">{loadingOrders ? "–" : shopOrders.length}</p>
         </div>
-        <div className="w-full">
-          <div className="max-w-7xl mx-auto p-4">
-            {shopOrders?.length ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {shopType === "print" ?
-                  <ShopPrintOrders sortedOrders={shopOrders} user={user} />
-                  :
-                  <ShopLiveOrder sortedOrders={shopOrders} user={user} />}
-              </div>
-            ) : (
-              <p className="text-center text-gray-500">No orders available.</p>
-            )}
-          </div>
+        <div className="card p-4">
+          <p className="text-sm text-gray-500">Shop type</p>
+          <p className="text-2xl font-bold capitalize">{shopType}</p>
         </div>
-        <div className="h-20 w-full"></div>
-        <BottomNav />
       </div>
-    </>
+
+      {shopType !== "print" && (
+        <div className="flex flex-wrap gap-2 text-sm mb-4">
+          <span className="inline-flex items-center gap-2 bg-orange-50 text-orange-700 py-1 px-3 rounded-full"><span className="w-2 h-2 rounded-full bg-orange-500" />To be prepared</span>
+          <span className="inline-flex items-center gap-2 bg-green-50 text-green-700 py-1 px-3 rounded-full"><span className="w-2 h-2 rounded-full bg-green-500" />Ready for pickup</span>
+        </div>
+      )}
+
+      {loadingOrders ? (
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+          {[0, 1, 2].map((i) => <CardSkeleton key={i} />)}
+        </div>
+      ) : shopOrders.length ? (
+        shopType === "print"
+          ? <ShopPrintOrders sortedOrders={shopOrders} user={user} />
+          : <ShopLiveOrder sortedOrders={shopOrders} user={user} />
+      ) : (
+        <EmptyState icon={IoBagCheckOutline} title="No orders right now" text="New orders appear here the moment a student places them." />
+      )}
+    </div>
   );
 }
 
-export default App;
+export default HomePage;

@@ -30,9 +30,12 @@ export const addToCart = async (req, res) => {
             cart = new Cart({ userId, items: [], totalPrice: 0 });
         } else {
             // Check if the cart already contains items from a different shop
-            const existingShopId = cart.items.length > 0 ? cart.items[0].productId.shopkeeperId : null;
-            if (existingShopId && existingShopId.toString() !== product.shopkeeperId._id.toString()) {
-                return res.status(400).json({ message: "You can only add items from the same shop." });
+            // (items only hold the product id, so look up the first product's shop)
+            if (cart.items.length > 0) {
+                const first = await Product.findById(cart.items[0].productId).select('shopkeeperId');
+                if (first && first.shopkeeperId.toString() !== product.shopkeeperId._id.toString()) {
+                    return res.status(400).json({ message: "Your cart has items from another shop. Clear it first to order from here." });
+                }
             }
         }
 
@@ -96,7 +99,8 @@ export const removeItemFromCart = async (req, res) => {
             cart.totalPrice -= item.price;
             item.total -= item.price;
         } else {
-            // Remove item from cart
+            // Remove item from cart (and its price from the total)
+            cart.totalPrice -= item.price * item.quantity;
             cart.items.splice(itemIndex, 1);
         }
 
@@ -727,6 +731,17 @@ export const getOrderHistory = async (req, res) => {
             message: "Order history retrieved successfully.",
             orders,
         });
+    } catch (error) {
+        res.status(500).json({ message: "Internal server error." });
+    }
+};
+// Empty the cart (used when switching to a different shop)
+export const clearCart = async (req, res) => {
+    try {
+        const { userId } = req.body;
+        if (!userId) return res.status(400).json({ message: "User ID is required." });
+        const cart = await Cart.findOneAndUpdate({ userId }, { items: [], totalPrice: 0 }, { new: true });
+        res.status(200).json({ message: "Cart cleared.", cart });
     } catch (error) {
         res.status(500).json({ message: "Internal server error." });
     }

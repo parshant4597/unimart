@@ -1,46 +1,31 @@
 import React, { useContext, useEffect, useState } from 'react';
 import { SocketContext } from '../context/SocketContext';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { UserDataContext } from '../context/UserContext';
-
-const OrderDetails = ({ data, shops }) => (
-    <div className='max-w-80 w-fit px-8 border border-black bg-gray-100 mt-4 flex flex-col items-center justify-center py-3 rounded-xl'>
-        <p className='text-lg font-semibold'>Order Details from {shops[0]?.shopName || "Unknown Shop"}</p>
-        <ol className="list-decimal">
-            {Array.isArray(data?.productDetails) && data.productDetails.map((product, index) => {
-                return (
-                    <>
-                        <li key={index}>
-                            {product?.totalPrice / product?.item?.price}
-                            &nbsp;x&nbsp;
-                            {product?.item?.productName}
-                        </li>
-                    </>
-                );
-            })}
-        </ol>
-    </div>
-);
+import { MdOutlineDeliveryDining, MdOutlineLocationOn } from 'react-icons/md';
+import { BiCoin } from 'react-icons/bi';
+import Loading from '../components/General/Loading';
+import { toast } from '../components/UI/toast';
 
 const LiveRequest = () => {
     const { socket } = useContext(SocketContext);
     const navigate = useNavigate();
-    const [receivesInfo, setReceivesInfo] = useState(false);
-    const [data, setData] = useState({});
-    const [shops, setShops] = useState([]);
-    const [delivery, setDelivery] = useState('');
+    const initial = useLocation().state?.request; // handed over by App.jsx when the event arrived
+    const [receivesInfo, setReceivesInfo] = useState(Boolean(initial?.order));
+    const [data, setData] = useState(initial?.order || {});
+    const [shops, setShops] = useState(initial?.shops || []);
+    const [delivery, setDelivery] = useState(initial?.deliveryFee ?? '');
+    const [busy, setBusy] = useState(false);
     const { user } = useContext(UserDataContext);
 
     useEffect(() => {
         const handleOrderRequest = (info) => {
-            // console.log("Received Order Data: ", info.order);
             setReceivesInfo(true);
             setData(info.order);
             setShops(info.shops);
             setDelivery(info.deliveryFee);
         };
-
         const handleOrderAccepted = () => {
             setShops([]);
             setDelivery('');
@@ -48,10 +33,8 @@ const LiveRequest = () => {
             setData({});
             navigate('/order');
         };
-
         socket.on("order-request", handleOrderRequest);
         socket.on("order-accepted", handleOrderAccepted);
-
         return () => {
             socket.off("order-request", handleOrderRequest);
             socket.off("order-accepted", handleOrderAccepted);
@@ -59,56 +42,62 @@ const LiveRequest = () => {
     }, [socket, navigate]);
 
     const acceptOrder = async () => {
+        setBusy(true);
         try {
-            await axios.post(
-                `${import.meta.env.VITE_CART_BASE_URL}/order/confirm`,
-                {
-                    userId: user?._id,
-                    orderId: data?._id,
-                }
-            );
+            await axios.post(`${import.meta.env.VITE_CART_BASE_URL}/order/confirm`, { userId: user?._id, orderId: data?._id });
             socket.emit("order-confirmed");
+            toast.success('Delivery accepted. Check Orders → Deliveries.');
             navigate('/order');
         } catch (error) {
-            // console.error('Error accepting order:', error?.response?.data || error.message);
-
-
-            alert('An error occurred while accepting the order.');
+            toast.error(error?.response?.data?.message || 'Could not accept this order. Someone may have taken it.');
+        } finally {
+            setBusy(false);
         }
     };
 
-    if (!receivesInfo) {
-        return null;
-    }
+    // Opened directly (refresh or bookmark) with nothing pending: go back home
+    useEffect(() => {
+        if (!receivesInfo) navigate('/', { replace: true });
+    }, [receivesInfo, navigate]);
+
+    if (!receivesInfo) return null;
 
     return (
-        <div className='flex items-center flex-col justify-center h-screen w-full'>
-            <img
-                className='h-32'
-                src="https://media.istockphoto.com/id/1282872448/vector/warning-sign-attention-caution-exclamation-sign-alert-danger-vector-yellow-triangle-icon.jpg?s=612x612&w=0&k=20&c=RkqIlSkEBADX0mHStUz2Z1yJWkP3gb_c8uqJgiGOJeg="
-                alt="Warning"
-            />
-            <h1 className='text-2xl font-semibold mt-6'>Incoming Order Request</h1>
-            <p>from</p>
-            <p className='text-lg font-semibold'>{data?.userId?.name}</p>
-            <p className='text-lg font-semibold'>({data?.userId?.sid})</p>
-            <p>for</p>
-            <p className='text-3xl font-semibold'>{delivery}pts</p>
-            <OrderDetails data={data} shops={shops} />
-            <p>to</p>
-            <p className='text-xl font-semibold'>{data?.userId?.address}</p>
-            <div className='mt-10 justify-between flex w-full px-10'>
-                <button
-                    onClick={() => navigate('/')}
-                    className='h-12 bg-yellow-500 text-black font-semibold text-xl rounded-xl w-32 active:scale-95'
-                >
-                    Ignore
-                </button>
-                <button
-                    onClick={acceptOrder}
-                    className='h-12 bg-green-600 text-white font-semibold text-xl rounded-xl w-32 active:scale-95'>
-                    Accept
-                </button>
+        <div className='min-h-screen w-full flex items-center justify-center p-4 bg-gradient-to-br from-brand/10 via-white to-amber-50'>
+            <div className='card w-full max-w-md p-6 text-center animate-slide-up'>
+                <div className='relative mx-auto w-20 h-20 mb-4'>
+                    <span className='absolute inset-0 rounded-full bg-brand/30 animate-ping' />
+                    <span className='relative w-20 h-20 rounded-full bg-brand text-white flex items-center justify-center'>
+                        <MdOutlineDeliveryDining size={40} />
+                    </span>
+                </div>
+                <h1 className='text-2xl font-bold'>New delivery request</h1>
+                <p className='text-gray-500 mt-1'>
+                    {data?.userId?.name} <span className='text-gray-400'>({data?.userId?.sid})</span> needs food from <b className='text-gray-800'>{shops?.[0]?.shopName || 'a shop'}</b>
+                </p>
+
+                <div className='mt-5 inline-flex items-center gap-2 bg-green-50 text-green-700 px-4 py-2 rounded-full text-2xl font-bold'>
+                    <BiCoin /> Earn {delivery} pts
+                </div>
+
+                <ul className='mt-5 text-left bg-gray-50 rounded-xl p-4 space-y-1 text-sm'>
+                    {Array.isArray(data?.productDetails) && data.productDetails.map((p, i) => (
+                        <li key={i}><b>{Math.round(p?.totalPrice / p?.item?.price)} ×</b> {p?.item?.productName}</li>
+                    ))}
+                </ul>
+
+                {data?.userId?.address && (
+                    <p className='mt-4 flex items-center justify-center gap-1 text-gray-700'>
+                        <MdOutlineLocationOn className='text-brand' /> {data.userId.address}
+                    </p>
+                )}
+
+                <div className='mt-6 grid grid-cols-2 gap-3'>
+                    <button onClick={() => navigate('/')} className='btn-ghost'>Ignore</button>
+                    <button onClick={acceptOrder} disabled={busy} className='btn bg-green-600 hover:bg-green-700 text-white'>
+                        {busy ? <Loading size="sm" light /> : 'Accept'}
+                    </button>
+                </div>
             </div>
         </div>
     );

@@ -1,9 +1,12 @@
 import React from 'react';
 
-const Loading = () => {
+// size: "sm" for inside buttons, default for page sections
+const Loading = ({ size = "md", light = false }) => {
+    const dims = size === "sm" ? "w-5 h-5 border-2" : "w-10 h-10 border-4";
+    const colors = light ? "border-white/40 border-t-white" : "border-gray-200 border-t-brand";
     return (
-        <div className="flex flex-col items-center justify-center h-fit">
-            <div className="w-10 h-10 border-4 border-gray-100 border-t-red-500 rounded-full animate-spin"></div>
+        <div className="flex items-center justify-center" aria-label="Loading">
+            <div className={`${dims} ${colors} rounded-full animate-spin`} />
         </div>
     );
 };

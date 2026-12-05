@@ -7,7 +7,7 @@ const ShopPrintOrders = ({ sortedOrders, user }) => {
 
     useEffect(() => {
         setOrders(sortedOrders);
-    }, [orders])
+    }, [sortedOrders])
 
     async function cancelOrder(orderId) {
         try {
@@ -38,7 +38,7 @@ const ShopPrintOrders = ({ sortedOrders, user }) => {
     }
 
     return (
-        <div>
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3 items-start">
             {
                 orders.map((order) => {
                     
@@ -46,12 +46,12 @@ const ShopPrintOrders = ({ sortedOrders, user }) => {
                         <div
                             key={order._id}
                             className={order?.orderStatus === "Pending" ?
-                                "border mb-6 border-orange-500 border-t-8 border-t-orange-500 rounded-lg shadow-sm hover:shadow-lg transition duration-200" :
-                                "border-t-8 mb-6 border border-green-500 border-t-emerald-500 rounded-lg shadow-sm hover:shadow-lg transition duration-200"}
+                                "bg-white overflow-hidden border border-orange-200 border-t-8 border-t-orange-500 rounded-2xl shadow-card hover:shadow-lift hover:-translate-y-0.5 transition-all duration-200 animate-slide-up" :
+                                "bg-white overflow-hidden border border-green-200 border-t-8 border-t-emerald-500 rounded-2xl shadow-card hover:shadow-lift hover:-translate-y-0.5 transition-all duration-200 animate-slide-up"}
                         >
                             {/* Header */}
                             <div className="bg-gray-100 p-4 rounded-t-lg">
-                                <h5 className="text-lg font-semibold">Order ID: {order._id}</h5>
+                                <h5 className="text-lg font-semibold">Order #{order._id.slice(-6).toUpperCase()}</h5>
                                 <p className="mt-1 text-sm text-gray-600">
                                     Status:{" "}
                                     <span className="text-green-600 font-medium">
@@ -111,11 +111,11 @@ const ShopPrintOrders = ({ sortedOrders, user }) => {
                                         <div className='w-full justify-evenly gap-2 mt-3 flex'>
                                         </div> :
                                         <div className='w-full justify-evenly gap-2 mt-3 flex'>
-                                            <button onClick={() => markForPickup(order?._id)} className="bg-green-600 rounded-xl flex items-center text-white text-left gap-2 px-2 py-1 active:scale-95">
-                                                <MdDone size={24} /> Mark as Complete
+                                            <button onClick={() => markForPickup(order?._id)} className="btn flex-1 bg-green-600 hover:bg-green-700 text-white text-sm">
+                                                <MdDone size={20} /> Mark ready
                                             </button>
-                                            <button onClick={() => cancelOrder(order?._id)} className="bg-red-600 rounded-xl flex items-center text-white text-left gap-2 px-2 py-1 active:scale-95">
-                                                <MdOutlineCancel size={24} /> Decline
+                                            <button onClick={() => cancelOrder(order?._id)} className="btn flex-1 bg-white border border-red-200 text-red-600 hover:bg-red-50 text-sm">
+                                                <MdOutlineCancel size={20} /> Decline
                                             </button>
                                         </div>
                                 }

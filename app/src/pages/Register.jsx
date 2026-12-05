@@ -5,6 +5,9 @@ import ErrorPop from "../components/General/ErrorPop";
 import axios from "axios";
 import Loading from "../components/General/Loading";
 import { UserDataContext } from '../context/UserContext';
+import AuthLayout from '../components/General/AuthLayout';
+import { PiStudent } from 'react-icons/pi';
+import { MdStorefront } from 'react-icons/md';
 
 const Register = () => {
   const [isShopkeeper, setIsShopkeeper] = useState(false);
@@ -33,7 +36,6 @@ const Register = () => {
     };
   }, [location]);
 
-  const handleCheckboxChange = () => setIsShopkeeper((prev) => !prev);
 
   const registerHandler = async (e) => {
     e.preventDefault();
@@ -109,53 +111,63 @@ const Register = () => {
     }
   };
 
+  const roleBtn = (active) =>
+    `flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-semibold transition-all ${
+      active ? "bg-white text-brand shadow-sm" : "text-gray-500 hover:text-gray-700"
+    }`;
+
   return (
-    <div className="h-screen flex flex-col items-center justify-center">
-      <header className="flex flex-col items-center justify-center">
-        <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" fill="none" viewBox="0 0 40 40">
-          <path fill="#F06225" d="M20 0c11.046 0 20 8.954 20 20v14a6 6 0 0 1-6 6H21v-8.774c0-2.002.122-4.076 1.172-5.78a10 10 0 0 1 6.904-4.627l.383-.062a.8.8 0 0 0 0-1.514l-.383-.062a10 10 0 0 1-8.257-8.257l-.062-.383a.8.8 0 0 0-1.514 0l-.062.383a9.999 9.999 0 0 1-4.627 6.904C12.85 18.878 10.776 19 8.774 19H.024C.547 8.419 9.29 0 20 0Z"></path>
-          <path fill="#F06225" d="M0 21h8.774c2.002 0 4.076.122 5.78 1.172a10.02 10.02 0 0 1 3.274 3.274C18.878 27.15 19 29.224 19 31.226V40H6a6 6 0 0 1-6-6V21ZM40 2a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z"></path>
-        </svg>
-        <h1 className="font-bold mt-2 text-2xl text-center mb-8">Welcome to UniMart!</h1>
-      </header>
-      <main>
-        <InputVal value={name} onChange={(e) => setName(e.target.value)} fieldVal="Name" type="text" />
-        {!isShopkeeper && (
-          <InputVal value={sid} onChange={(e) => setSID(e.target.value)} fieldVal="SID" type="text" />
-        )}
-        <InputVal value={email} onChange={(e) => setEmail(e.target.value)} fieldVal="Email ID" type="email" />
-        <InputVal value={phone} onChange={(e) => setPhone(e.target.value)} fieldVal="Phone Number" type="number" />
-        <InputVal value={address} onChange={(e) => setAddress(e.target.value)} fieldVal="Address" type="text" />
-        <InputVal value={password} onChange={(e) => setPassword(e.target.value)} fieldVal="Password" type="password" />
-        <InputVal disabled={referDisable} value={referalCode} onChange={(e) => setReferalCode(e.target.value)} fieldVal="Referral Code (optional)" type="text" />
-        <div className="flex flex-col items-center justify-center w-[80vw]">
-          {loading && <Loading />}
-          {error && <ErrorPop text={error} />}
-        </div>
-      </main>
-      <footer className="flex flex-col mt-6">
-        <button
-          onClick={registerHandler}
-          disabled={loading}
-          className="bg-[#FF4539] text-white text-xl px-6 py-3 font-semibold rounded-full w-[80vw] mb-4 active:scale-95">
-          Sign Up
+    <AuthLayout title="Create your account" subtitle="Join UniMart in under a minute.">
+      {/* Student / Shopkeeper switch */}
+      <div className="flex bg-gray-100 rounded-xl p-1 mb-6" role="tablist">
+        <button type="button" role="tab" aria-selected={!isShopkeeper} onClick={() => setIsShopkeeper(false)} className={roleBtn(!isShopkeeper)}>
+          <PiStudent className="text-lg" /> Student
         </button>
-        <div className="flex self-center items-center mb-4">
-          <input
-            type="checkbox"
-            id="shopkeeper"
-            className="mr-2"
-            checked={isShopkeeper}
-            onChange={handleCheckboxChange}
-          />
-          <label htmlFor="shopkeeper" className="self-center text-gray-700">Register as a Shopkeeper</label>
+        <button type="button" role="tab" aria-selected={isShopkeeper} onClick={() => setIsShopkeeper(true)} className={roleBtn(isShopkeeper)}>
+          <MdStorefront className="text-lg" /> Shopkeeper
+        </button>
+      </div>
+
+      <form onSubmit={registerHandler} noValidate>
+        <div className="grid sm:grid-cols-2 gap-x-4">
+          <InputVal value={name} onChange={(e) => setName(e.target.value)} fieldVal="Full name" placeholder="Your name" autoComplete="name" type="text" />
+          {!isShopkeeper ? (
+            <InputVal value={sid} onChange={(e) => setSID(e.target.value.replace(/\D/g, ""))} fieldVal="SID" placeholder="8-digit student ID" max={8} type="text" />
+          ) : (
+            <InputVal value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))} fieldVal="Phone" placeholder="10-digit number" max={10} autoComplete="tel" type="tel" />
+          )}
         </div>
-        <p className="self-center">
-          Already registered? Click
-          <Link to="/login" className="text-center text-[#FF4539] cursor-pointer font-bold ml-1">here</Link>
-        </p>
-      </footer>
-    </div>
+        <InputVal value={email} onChange={(e) => setEmail(e.target.value)} fieldVal="Email" placeholder="you@college.edu" autoComplete="email" type="email" />
+        <div className="grid sm:grid-cols-2 gap-x-4">
+          {!isShopkeeper && (
+            <InputVal value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))} fieldVal="Phone" placeholder="10-digit number" max={10} autoComplete="tel" type="tel" />
+          )}
+          <div className={isShopkeeper ? "sm:col-span-2" : ""}>
+            <InputVal value={address} onChange={(e) => setAddress(e.target.value)} fieldVal={isShopkeeper ? "Shop address" : "Hostel / address"} placeholder={isShopkeeper ? "Where is your shop?" : "Hostel and room"} autoComplete="street-address" type="text" />
+          </div>
+        </div>
+        <InputVal value={password} onChange={(e) => setPassword(e.target.value)} fieldVal="Password" placeholder="At least 6 characters" autoComplete="new-password" type="password" />
+        {password && (
+          <div className="-mt-2 mb-4 flex items-center gap-2">
+            <div className="flex-1 h-1.5 rounded-full bg-gray-200 overflow-hidden">
+              <div className={`h-full transition-all duration-300 ${password.length < 6 ? "w-1/4 bg-red-400" : password.length < 10 ? "w-2/3 bg-amber-400" : "w-full bg-green-500"}`} />
+            </div>
+            <span className="text-xs text-gray-500 w-14 text-right">{password.length < 6 ? "Too short" : password.length < 10 ? "Okay" : "Strong"}</span>
+          </div>
+        )}
+        <InputVal disabled={referDisable} value={referalCode} onChange={(e) => setReferalCode(e.target.value)} fieldVal="Referral code (optional)" placeholder="Got a code from a friend?" type="text" />
+
+        {error && <ErrorPop text={error} />}
+
+        <button type="submit" disabled={loading} className="btn-primary w-full mt-4 text-lg">
+          {loading ? <Loading size="sm" light /> : "Create account"}
+        </button>
+      </form>
+      <p className="text-center text-gray-600 mt-6">
+        Already have an account?
+        <Link to="/login" className="text-brand font-semibold ml-1 hover:underline">Sign in</Link>
+      </p>
+    </AuthLayout>
   );
 };
 

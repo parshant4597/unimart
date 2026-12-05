@@ -1,54 +1,56 @@
 import React, { useContext, useEffect, useState } from 'react'
-import BottomNav from '../components/General/BottomNav'
-import { FaArrowLeftLong, FaPencil } from 'react-icons/fa6'
 import Item from '../components/Restaurant/Item'
-import { BiPlus, BiPlusCircle } from 'react-icons/bi'
+import { BiPlus, BiFoodMenu } from 'react-icons/bi'
 import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
 import { UserDataContext } from '../context/UserContext'
+import { Skeleton } from '../components/UI/Skeleton'
+import EmptyState from '../components/UI/EmptyState'
+import { toast } from '../components/UI/toast'
 
 const MenuShop = () => {
     const navigate = useNavigate();
     const [menu, setMenu] = useState([]);
-    const {user, setUser} = useContext(UserDataContext);
+    const [loading, setLoading] = useState(true);
+    const { user } = useContext(UserDataContext);
 
     useEffect(() => {
-        const getMenuItems = async () => {
-            try {
-                const res = await axios.get(`${import.meta.env.VITE_PRODUCT_BASE_URL}/menu/${user?._id}`);
-                setMenu(res.data.products);
-            } catch (error) {
-                // console.log(error);
+        axios.get(`${import.meta.env.VITE_PRODUCT_BASE_URL}/menu/${user?._id}`)
+            .then((res) => setMenu(res.data.products || []))
+            .catch(() => { })
+            .finally(() => setLoading(false));
+    }, [user?._id]);
 
-
-            }
-        }
-
-        getMenuItems();
-    }, [user?._id]); // fetch once (was re-fetching in an endless loop)
+    const addBtn = (
+        <button onClick={() => navigate('/editmenu/add')} className='btn-primary !py-2.5'>
+            <BiPlus size={20} /> Add item
+        </button>
+    );
 
     return (
-        <div className='w-full h-full bg-white'>
-            <header className="sticky w-full bg-white top-0 flex justify-between items-center py-4 px-6">
-                <div className='flex items-center gap-2'>
-                    <FaPencil size={18} />
-                    <div className="text-center text-2xl text-black font-semibold">
-                        Edit Menu
-                    </div>
+        <div className='page'>
+            <header className="flex flex-wrap justify-between items-center gap-3 mb-6">
+                <div>
+                    <h1 className="page-title">Your menu</h1>
+                    <p className="text-sm text-gray-500">{loading ? 'Loading…' : `${menu.length} item${menu.length === 1 ? '' : 's'} · ${menu.filter((m) => m.isVeg).length} veg`}</p>
                 </div>
-                <button onClick={() => navigate('/editmenu/add')} className='p-1 rounded-full bg-[#ff4539] text-white shadow-2xl border-2 border-red-600 flex gap-1 items-center px-2 active:scale-90'>
-                    <BiPlus size={18} /> <span>Add Item</span>
-                </button>
+                {addBtn}
             </header>
-            <div className='px-4 py-1'>
-                {menu && menu.map((prod) => {
-                    return (
-                        <Item key={prod?._id} itemId={prod?._id} onDeleted={(id) => setMenu((m) => m.filter((p) => p._id !== id))} itemName={prod?.productName} itemImage={prod?.productImg} itemDesc={prod?.desc} itemPrice={prod?.price} isVeg={prod?.isVeg} />
-                    )
-                })}
-                <div className='h-96 w-full text-sm text-center italic p'>Add your items to the menu by clicking the above 'Add item' button.</div>
-            </div>
-            <BottomNav />
+
+            {loading ? (
+                <div className="grid gap-4 lg:grid-cols-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-36" />)}</div>
+            ) : menu.length === 0 ? (
+                <div className="card"><EmptyState icon={BiFoodMenu} title="Your menu is empty" text="Add your first dish so students can order it." action={addBtn} /></div>
+            ) : (
+                <div className='grid gap-4 lg:grid-cols-2'>
+                    {menu.map((prod, i) => (
+                        <Item key={prod?._id} itemId={prod?._id}
+                            onDeleted={(id) => { setMenu((m) => m.filter((p) => p._id !== id)); toast.success('Item removed'); }}
+                            itemName={prod?.productName} itemImage={prod?.productImg} itemDesc={prod?.desc} itemPrice={prod?.price} isVeg={prod?.isVeg}
+                            style={{ animationDelay: `${i * 40}ms`, animationFillMode: 'both' }} />
+                    ))}
+                </div>
+            )}
         </div>
     )
 }

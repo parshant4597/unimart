@@ -1,94 +1,74 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useContext } from 'react';
 import InputVal from '../components/General/InputVal';
 import Loading from '../components/General/Loading';
 import { useNavigate } from 'react-router-dom';
 import ErrorPop from '../components/General/ErrorPop';
+import AuthLayout from '../components/General/AuthLayout';
 import axios from 'axios';
+import { MdStorefront, MdFastfood, MdOutlineLocalPrintshop } from 'react-icons/md';
+import { FiImage } from 'react-icons/fi';
 import { UserDataContext } from '../context/UserContext'
+import { toast } from '../components/UI/toast';
 
 const ShopForm = () => {
     const [shopName, setShopName] = useState('');
     const [shopImage, setShopImage] = useState('');
+    const [imgOk, setImgOk] = useState(true);
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
-    const [submitted, setSubmitted] = useState(false);
     const [shopType, setShopType] = useState("food");
     const navigate = useNavigate();
-
     const { user, setUser } = useContext(UserDataContext);
 
-    const handleSubmit = async () => {
-        if (!shopName || !shopImage || !shopType) {
-            setError('All fields are required.');
-            return;
-        }
-
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        if (!shopName.trim() || !shopImage.trim()) return setError('Add a shop name and an image link.');
         setLoading(true);
         setError('');
         try {
-            const res = await axios.post(
-                `${import.meta.env.VITE_SHOP_BASE_URL}/create-shop`,
-                { shopName, shopType, shopImage, owner: user._id }
-            );
+            const res = await axios.post(`${import.meta.env.VITE_SHOP_BASE_URL}/create-shop`,
+                { shopName: shopName.trim(), shopType, shopImage: shopImage.trim(), owner: user._id });
             setUser(res.data.user);
-            // console.log("submitted");
-
-
-            setSubmitted(true);
-        } catch (error) {
-            setError(error?.response?.data?.message || 'Something went wrong.');
+            toast.success('Shop submitted! An admin will approve it soon.');
+            navigate('/');
+        } catch (err) {
+            setError(err?.response?.data?.message || 'Something went wrong.');
         } finally {
             setLoading(false);
         }
     };
 
-    useEffect(() => {
-        if (submitted) {
-            navigate('/');
-        }
-    }, [submitted, navigate]);
+    const typeBtn = (val, label, Icon) => (
+        <button type="button" onClick={() => setShopType(val)}
+            className={`flex-1 flex flex-col items-center gap-1 py-3 rounded-xl border-2 font-medium transition-colors
+                ${shopType === val ? 'border-brand bg-brand-light/60 text-brand' : 'border-gray-200 text-gray-600 hover:border-gray-300'}`}>
+            <Icon size={26} /> {label}
+        </button>
+    );
 
     return (
-        <div className="h-screen flex flex-col items-center justify-center">
-            <header className="flex flex-col items-center justify-center">
-                <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" fill="none" viewBox="0 0 40 40">
-                    <path
-                        fill="#F06225"
-                        d="M20 0c11.046 0 20 8.954 20 20v14a6 6 0 0 1-6 6H21v-8.774c0-2.002.122-4.076 1.172-5.78a10 10 0 0 1 6.904-4.627l.383-.062a.8.8 0 0 0 0-1.514l-.383-.062a10 10 0 0 1-8.257-8.257l-.062-.383a.8.8 0 0 0-1.514 0l-.062.383a9.999 9.999 0 0 1-4.627 6.904C12.85 18.878 10.776 19 8.774 19H.024C.547 8.419 9.29 0 20 0Z"
-                    ></path>
-                    <path
-                        fill="#F06225"
-                        d="M0 21h8.774c2.002 0 4.076.122 5.78 1.172a10.02 10.02 0 0 1 3.274 3.274C18.878 27.15 19 29.224 19 31.226V40H6a6 6 0 0 1-6-6V21ZM40 2a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z"
-                    ></path>
-                </svg>
-                <h1 className="font-bold mt-2 text-2xl text-center mb-8">
-                    Just a few steps away from setting up your shop!
-                </h1>
-            </header>
-            <main>
-                <InputVal value={shopName} onChange={(e) => setShopName(e.target.value)} fieldVal="Shop's Name (to be displayed)" type="text" />
-                <InputVal value={shopImage} onChange={(e) => setShopImage(e.target.value)} fieldVal="Display Image Link" type="text" />
-                <div className="container flex flex-col mb-2">
-                    <label className="text-gray-600">Shop Type</label>
-                    <select onChange={(e) => setShopType(e.target.value)} value={shopType} className="border-2 py-1 rounded-lg mt-1 bg-gray-100 text-lg outline-none w-[75vw]">
-                        <option className='text-sm' value="food">Food</option>
-                        <option className='text-sm' value="print">Printing Services</option>
-                    </select>
+        <AuthLayout title="Set up your shop" subtitle="Just a few details and you are ready to sell on campus.">
+            <form onSubmit={handleSubmit}>
+                <p className="text-sm font-medium text-gray-700 mb-1.5">What do you sell?</p>
+                <div className="flex gap-3 mb-4">
+                    {typeBtn('food', 'Food', MdFastfood)}
+                    {typeBtn('print', 'Printing', MdOutlineLocalPrintshop)}
                 </div>
-                <div className="flex flex-col items-center justify-center w-[80vw]">
-                    {loading && <Loading />}
-                    {error && <ErrorPop text={error} />}
-                </div>
-            </main>
-            <footer className="flex flex-col mt-6">
-                <button
-                    onClick={handleSubmit}
-                    className="bg-[#FF4539] text-white text-xl px-6 py-3 font-semibold rounded-full w-[80vw] mb-4 active:scale-95"
-                >
-                    Proceed
+                <InputVal value={shopName} onChange={(e) => setShopName(e.target.value)} fieldVal="Shop name" type="text" placeholder="Shown to students" icon={MdStorefront} />
+                <InputVal value={shopImage} onChange={(e) => { setImgOk(true); setShopImage(e.target.value); }} fieldVal="Cover image link" type="url" placeholder="https://…" icon={FiImage} />
+                {shopImage && (
+                    <div className="h-36 rounded-xl overflow-hidden bg-gray-100 mb-4 flex items-center justify-center">
+                        {imgOk
+                            ? <img src={shopImage} onError={() => setImgOk(false)} alt="Preview" className="w-full h-full object-cover animate-fade-in" />
+                            : <p className="text-sm text-red-600">That link does not load an image.</p>}
+                    </div>
+                )}
+                {error && <div className="mb-4"><ErrorPop text={error} /></div>}
+                <button type="submit" disabled={loading} className="btn-primary w-full text-lg">
+                    {loading ? <Loading size="sm" light /> : 'Submit for approval'}
                 </button>
-            </footer>
-        </div>
+            </form>
+        </AuthLayout>
     );
 };
 

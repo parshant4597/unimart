@@ -1,427 +1,305 @@
-import React, { useContext, useEffect, useState } from 'react';
-import BottomNav from '../components/General/BottomNav';
-import { CSSTransition, TransitionGroup } from 'react-transition-group';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import { MdCall, MdDone } from 'react-icons/md';
+import { MdCall, MdDone, MdOutlineLocalPrintshop, MdOutlineDeliveryDining } from 'react-icons/md';
+import { IoBagCheckOutline } from 'react-icons/io5';
+import { FiClock } from 'react-icons/fi';
 import ErrorPop from '../components/General/ErrorPop';
+import Loading from '../components/General/Loading';
+import EmptyState from '../components/UI/EmptyState';
+import { ListSkeleton } from '../components/UI/Skeleton';
+import { toast } from '../components/UI/toast';
 import { UserDataContext } from '../context/UserContext';
-import { useNavigate } from 'react-router-dom';
+
+const ACTIVE = ['Pending', 'Accepted', 'Completed', 'Out for Delivery'];
+const FOOD_STEPS = ['Accepted', 'Completed', 'Out for Delivery', 'Delivered'];
+const STEP_LABEL = { Accepted: 'Preparing', Completed: 'Ready', 'Out for Delivery': 'On the way', Delivered: 'Delivered' };
+
+const STATUS_STYLE = {
+    Pending: 'bg-amber-50 text-amber-700',
+    Accepted: 'bg-blue-50 text-blue-700',
+    Completed: 'bg-indigo-50 text-indigo-700',
+    'Out for Delivery': 'bg-orange-50 text-orange-700',
+    Delivered: 'bg-green-50 text-green-700',
+    Cancelled: 'bg-red-50 text-red-700',
+};
+
+const sortOrders = (orders = []) => [...orders].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+const when = (d) => new Date(d).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+const qty = (p) => Math.round((p?.totalPrice || 0) / (p?.item?.price || 1));
+const shortId = (id = '') => `#${id.slice(-6).toUpperCase()}`;
+
+const StatusPill = ({ status, label }) => (
+    <span className={`text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap ${STATUS_STYLE[status] || 'bg-gray-100 text-gray-700'}`}>
+        {label || status}
+    </span>
+);
+
+// Little step tracker for food orders
+const Progress = ({ status }) => {
+    const at = FOOD_STEPS.indexOf(status);
+    return (
+        <div className="flex items-center gap-1 mt-4">
+            {FOOD_STEPS.map((s, i) => (
+                <div key={s} className="flex-1">
+                    <div className={`h-1.5 rounded-full transition-colors duration-500 ${i <= at ? 'bg-brand' : 'bg-gray-200'}`} />
+                    <p className={`text-[11px] mt-1 ${i <= at ? 'text-gray-900 font-medium' : 'text-gray-400'}`}>{STEP_LABEL[s]}</p>
+                </div>
+            ))}
+        </div>
+    );
+};
+
+// Person row with a real "call" link (works on phones, opens the dialer app on laptops)
+const Contact = ({ person, subtitle }) => (
+    <div className="flex items-center justify-between gap-3 mt-4 p-3 rounded-xl bg-gray-50">
+        <div className="flex items-center gap-3 min-w-0">
+            <span className="shrink-0 w-10 h-10 rounded-full bg-gradient-to-br from-brand to-orange-400 text-white font-bold flex items-center justify-center">
+                {person?.name?.[0] || '?'}
+            </span>
+            <div className="min-w-0">
+                <p className="font-semibold truncate">{person?.name || 'Not assigned yet'}</p>
+                {subtitle && <p className="text-xs text-gray-500 truncate">{subtitle}</p>}
+            </div>
+        </div>
+        {person?.phone && (
+            <a href={`tel:${person.phone}`} title={`Call ${person.phone}`} className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-green-600 text-white text-sm font-medium hover:bg-green-700 active:scale-95 transition">
+                <MdCall size={16} /> <span className="hidden sm:inline">{person.phone}</span><span className="sm:hidden">Call</span>
+            </a>
+        )}
+    </div>
+);
+
+const Items = ({ items }) => (
+    <ul className="mt-3 space-y-1 text-sm">
+        {items?.map((p, i) => (
+            <li key={p?.item?._id || i} className="flex justify-between gap-3">
+                <span><span className="font-semibold">{qty(p)} ×</span> {p?.item?.productName}</span>
+                <span className="text-gray-500 tabular-nums">₹{p?.totalPrice}</span>
+            </li>
+        ))}
+    </ul>
+);
+
+const Card = ({ children, style }) => (
+    <section style={style} className="card p-5 animate-slide-up">{children}</section>
+);
+
+const CardHead = ({ title, sub, status, statusLabel, icon: Icon }) => (
+    <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+            <span className="shrink-0 w-10 h-10 rounded-xl bg-brand-light text-brand flex items-center justify-center">
+                <Icon className="text-xl" />
+            </span>
+            <div className="min-w-0">
+                <h3 className="font-bold truncate">{title}</h3>
+                <p className="text-xs text-gray-500">{sub}</p>
+            </div>
+        </div>
+        <StatusPill status={status} label={statusLabel} />
+    </div>
+);
+
+// 4-digit OTP entry for the delivery person
+const OtpEntry = ({ orderId, onDone }) => {
+    const [digits, setDigits] = useState(['', '', '', '']);
+    const [error, setError] = useState('');
+    const [busy, setBusy] = useState(false);
+    const refs = useRef([]);
+    const { user } = useContext(UserDataContext);
+
+    const set = (i, v) => {
+        const d = v.replace(/\D/g, '').slice(-1);
+        setDigits((prev) => prev.map((x, j) => (j === i ? d : x)));
+        if (d && i < 3) refs.current[i + 1]?.focus();
+    };
+
+    const submit = async () => {
+        setBusy(true);
+        setError('');
+        try {
+            await axios.post(`${import.meta.env.VITE_CART_BASE_URL}/order/markDelivered`, {
+                orderId, deliveryPersonId: user?._id, otp: digits.join(''),
+            });
+            toast.success('Delivered! Coins added to your wallet.');
+            onDone();
+        } catch (e) {
+            setError(e?.response?.data?.message || 'Wrong OTP');
+            setDigits(['', '', '', '']);
+            refs.current[0]?.focus();
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <div className="mt-4 p-4 rounded-xl border border-dashed border-gray-300 text-center">
+            <p className="text-sm text-gray-600 mb-3">Ask the customer for their 4-digit OTP</p>
+            <div className="flex justify-center gap-2 mb-3">
+                {digits.map((d, i) => (
+                    <input
+                        key={i}
+                        ref={(el) => (refs.current[i] = el)}
+                        value={d}
+                        inputMode="numeric"
+                        aria-label={`OTP digit ${i + 1}`}
+                        onChange={(e) => set(i, e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Backspace' && !d && i > 0) refs.current[i - 1]?.focus();
+                            if (e.key === 'Enter' && digits.every(Boolean)) submit();
+                        }}
+                        className={`w-12 h-12 text-center text-xl font-semibold rounded-xl border-2 outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10 ${d ? 'border-brand/60 animate-pop' : 'border-gray-200'}`}
+                    />
+                ))}
+            </div>
+            {error && <div className="mb-3"><ErrorPop text={error} /></div>}
+            <button disabled={!digits.every(Boolean) || busy} onClick={submit} className="btn-primary w-full">
+                {busy ? <Loading size="sm" light /> : 'Confirm delivery'}
+            </button>
+        </div>
+    );
+};
 
 const OrderPageNav = () => {
+    const { user } = useContext(UserDataContext);
+    const isStudent = user?.role === 'Student';
     const [placedOrders, setPlacedOrders] = useState([]);
     const [deliveryOrders, setDeliveryOrders] = useState([]);
     const [shopPastOrders, setShopPastOrders] = useState([]);
-    const { user, setUser } = useContext(UserDataContext);
-    const [activeTab, setActiveTab] = useState(user?.role === "Student" ? "placed" : "past");
-    const [otpCode, setOtpCode] = useState('');
-    const [error, setError] = useState("");
-    const navigate = useNavigate();
+    const [loading, setLoading] = useState(true);
+    const [busyId, setBusyId] = useState(null);
+    const [activeTab, setActiveTab] = useState(isStudent ? 'placed' : 'past');
 
-    const submitOTP = async (orderId) => {
-        try {
-            console.log("submitting otp");
-            const res = await axios.post(`${import.meta.env.VITE_CART_BASE_URL}/order/markDelivered`, {
-                orderId: orderId,
-                deliveryPersonId: user?._id,
-                otp: otpCode
-            });
-            console.log(res);
-            if (res.status === 200) {
-                navigate('/wallet');
-            }
-        } catch (error) {
-            // // console.log(error);
-            setError(error?.response?.data?.message);
-        }
-    }
-
-    const getOrderHistory = async () => {
-        try {
-            const response = await axios.get(`${import.meta.env.VITE_CART_BASE_URL}/order/history/${user?._id}`);
-            if (response.data.orders) {
-                setShopPastOrders(sortOrders(response.data.orders));
-            }
-        } catch (error) {
-            // console.log(error);
-        }
-    }
-
-    async function markAsPickedup(orderId) {
-        try {
-            console.log("marking as picked up");
-            await axios.post(`${import.meta.env.VITE_CART_BASE_URL}/order/markForDelivery`, {
-                orderId: orderId,
-                deliveryPersonId: user?._id
-            });
-        } catch (error) {
-            // console.log(error);
-        }
-    }
-
-    const getOrderDetails = async () => {
-        const response = await axios.get(`${import.meta.env.VITE_CART_BASE_URL}/order/${user?._id}`);
-        if (response.data.order) {
-            setPlacedOrders(sortOrders(response.data.order));
-            // console.log(response.data.order);
-        }
-    }
-
-    const getDeliveryOrders = async () => {
-        const response = await axios.get(`${import.meta.env.VITE_CART_BASE_URL}/order/delivery/${JSON.parse(localStorage.getItem('user'))._id}`);
-        if (response.data.orders) {
-            setDeliveryOrders(sortOrders(response.data.orders));
-        }
-    }
-
-    const markPrintAsPickedup = async (orderId) => {
-        console.log("marking as picked up");
-        try {
-            await axios.post(`${import.meta.env.VITE_SHOP_BASE_URL}/mark-as-picked`, {
-                orderId: orderId,
-                userId: user?._id
-            });
-        } catch (error) {
-            // console.log(error);
-        }
-    }
-
-    const sortOrders = (orders) => {
-        return [...orders].sort(
-            (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
-        );
+    const load = async () => {
+        const base = import.meta.env.VITE_CART_BASE_URL;
+        const jobs = [
+            axios.get(`${base}/order/${user?._id}`).then((r) => setPlacedOrders(sortOrders(r.data.order))).catch(() => { }),
+            axios.get(`${base}/order/history/${user?._id}`).then((r) => setShopPastOrders(sortOrders(r.data.orders))).catch(() => { }),
+        ];
+        if (isStudent) jobs.push(axios.get(`${base}/order/delivery/${user?._id}`).then((r) => setDeliveryOrders(sortOrders(r.data.orders))).catch(() => { }));
+        await Promise.all(jobs);
+        setLoading(false);
     };
 
-    useEffect(() => {
-        getOrderDetails();
-        getDeliveryOrders();
-        getOrderHistory();
-    }, [user?._id]); // fetch once per user (was re-fetching in an endless loop)
+    useEffect(() => { if (user?._id) load(); }, [user?._id]);
 
-    const handleTabClick = (tab) => {
-        setActiveTab(tab);
+    const act = async (id, url, body, okMsg) => {
+        setBusyId(id);
+        try {
+            await axios.post(url, body);
+            toast.success(okMsg);
+            await load();
+        } catch (e) {
+            toast.error(e?.response?.data?.message || 'Something went wrong');
+        } finally {
+            setBusyId(null);
+        }
     };
 
-    const tabStyle = (isActive) => ({
-        cursor: 'pointer',
-        borderBottom: isActive ? '2px solid blue' : 'none',
-        padding: '10px',
-        color: isActive ? 'blue' : 'black'
-    });
+    const activePlaced = placedOrders.filter((o) =>
+        o?.pdfLink ? o.orderStatus !== 'Cancelled' && o.orderStatus !== 'Delivered' : ACTIVE.includes(o.orderStatus) && o.orderStatus !== 'Pending');
+    const pastPlaced = placedOrders.filter((o) => !ACTIVE.includes(o.orderStatus));
+    const past = isStudent ? pastPlaced : shopPastOrders;
+
+    const tabs = isStudent
+        ? [['placed', 'My orders', activePlaced.length], ['delivery', 'Deliveries', deliveryOrders.length], ['past', 'History', past.length]]
+        : [['past', 'Order history', past.length]];
+
+    const stagger = (i) => ({ animationDelay: `${i * 50}ms`, animationFillMode: 'both' });
+
+    const renderPlaced = (o, i) => o?.pdfLink ? (
+        <Card key={o._id} style={stagger(i)}>
+            <CardHead icon={MdOutlineLocalPrintshop} title={o?.shopId?.shopName || 'Print shop'} sub={`Print ${shortId(o._id)} · ${when(o.createdAt)}`} status={o.orderStatus}
+                statusLabel={o.orderStatus === 'Completed' ? 'Ready to collect' : o.orderStatus} />
+            <p className="text-sm text-gray-600 mt-3">{o.orderStatus === 'Completed' ? 'Your prints are ready. Collect them from the shop.' : 'The shop is printing your file.'}</p>
+            {o.comments && <p className="text-sm mt-2"><span className="text-gray-500">Note:</span> {o.comments}</p>}
+            <Contact person={o?.shopId?.owner} subtitle="Shop owner" />
+            {o.orderStatus === 'Completed' && (
+                <button disabled={busyId === o._id} onClick={() => act(o._id, `${import.meta.env.VITE_SHOP_BASE_URL}/mark-as-picked`, { orderId: o._id, userId: user?._id }, 'Marked as picked up')}
+                    className="btn w-full mt-4 bg-green-600 hover:bg-green-700 text-white">
+                    {busyId === o._id ? <Loading size="sm" light /> : <><MdDone size={20} /> I have picked it up</>}
+                </button>
+            )}
+        </Card>
+    ) : (
+        <Card key={o._id} style={stagger(i)}>
+            <CardHead icon={IoBagCheckOutline} title={o?.shopId?.shopName || 'Food order'} sub={`${shortId(o._id)} · ${when(o.createdAt)}`} status={o.orderStatus} statusLabel={STEP_LABEL[o.orderStatus]} />
+            <Progress status={o.orderStatus} />
+            <Items items={o.productDetails} />
+            {o.comments && <p className="text-sm mt-2"><span className="text-gray-500">Note:</span> {o.comments}</p>}
+            <Contact person={o?.deliveryPersonId} subtitle={o?.deliveryPersonId?.sid ? `Delivering · SID ${o.deliveryPersonId.sid}` : 'Delivery person'} />
+            {o.orderStatus === 'Out for Delivery' && o.otp && (
+                <div className="mt-4 p-4 rounded-xl bg-brand text-white text-center">
+                    <p className="text-sm text-white/80">Share this OTP with {o?.deliveryPersonId?.name?.split(' ')[0]} when the food arrives</p>
+                    <p className="text-3xl font-bold tracking-[0.4em] mt-1">{o.otp}</p>
+                </div>
+            )}
+        </Card>
+    );
+
+    const renderDelivery = (o, i) => (
+        <Card key={o._id} style={stagger(i)}>
+            <CardHead icon={MdOutlineDeliveryDining} title={`For ${o?.userId?.name?.split(' ')[0] || 'a student'}`} sub={`from ${o?.shopId?.shopName} · ${shortId(o._id)}`}
+                status={o.orderStatus} statusLabel={STEP_LABEL[o.orderStatus]} />
+            <Progress status={o.orderStatus} />
+            <Items items={o.productDetails} />
+            {o?.userId?.address && <p className="text-sm mt-3"><span className="text-gray-500">Drop at:</span> {o.userId.address}</p>}
+            <Contact person={o?.userId} subtitle={o?.userId?.sid ? `Customer · SID ${o.userId.sid}` : 'Customer'} />
+            {o.orderStatus === 'Accepted' && (
+                <p className="mt-4 text-sm text-gray-500 flex items-center gap-2"><FiClock /> The shop is preparing it. You will be able to pick it up once it is ready.</p>
+            )}
+            {o.orderStatus === 'Completed' && (
+                <button disabled={busyId === o._id} onClick={() => act(o._id, `${import.meta.env.VITE_CART_BASE_URL}/order/markForDelivery`, { orderId: o._id, deliveryPersonId: user?._id }, 'Picked up. Head to the customer!')}
+                    className="btn w-full mt-4 bg-green-600 hover:bg-green-700 text-white">
+                    {busyId === o._id ? <Loading size="sm" light /> : <><MdDone size={20} /> I have picked it up</>}
+                </button>
+            )}
+            {o.orderStatus === 'Out for Delivery' && <OtpEntry orderId={o._id} onDone={load} />}
+        </Card>
+    );
+
+    const renderPast = (o, i) => (
+        <Card key={o._id} style={stagger(i)}>
+            <CardHead icon={o?.pdfLink ? MdOutlineLocalPrintshop : IoBagCheckOutline} title={o?.shopId?.shopName || (o?.pdfLink ? 'Print order' : 'Food order')} sub={`${shortId(o._id)} · ${when(o.updatedAt)}`} status={o.orderStatus} />
+            {o?.pdfLink
+                ? <a href={o.pdfLink} target="_blank" rel="noreferrer" className="block mt-3 text-sm text-blue-600 hover:underline break-all">{o.pdfLink}</a>
+                : <Items items={o.productDetails} />}
+        </Card>
+    );
+
+    const list = activeTab === 'placed' ? activePlaced : activeTab === 'delivery' ? deliveryOrders : past;
+    const render = activeTab === 'placed' ? renderPlaced : activeTab === 'delivery' ? renderDelivery : renderPast;
+    const empty = {
+        placed: ['No active orders', 'Orders you place show up here with live status.'],
+        delivery: ['No deliveries right now', "Turn on 'Earn coins' in your profile to get live delivery requests."],
+        past: ['No past orders yet', 'Finished and cancelled orders will be listed here.'],
+    }[activeTab];
 
     return (
-        <div style={{ backgroundColor: 'white' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-around', position: "sticky", top: 0, background: "#fff", padding: '10px', borderBottom: '2px solid white' }}>
-                {user?.role === "Student" && (
-                    <>
-                        <div onClick={() => handleTabClick('placed')} style={tabStyle(activeTab === 'placed')}>
-                            Active Orders
-                        </div>
-                        <div onClick={() => handleTabClick('delivery')} style={tabStyle(activeTab === 'delivery')}>
-                            Delivery Orders
-                        </div></>
-                )}
-                <div onClick={() => handleTabClick('past')} style={tabStyle(activeTab === 'past')}>
-                    Past Orders
+        <div className="page">
+            <h1 className="page-title mb-5">Orders</h1>
+
+            <div className="sticky top-0 lg:top-4 z-20 mb-6 bg-gray-50/90 backdrop-blur py-2 -mx-1 px-1">
+                <div className="inline-flex p-1 rounded-2xl bg-gray-200/70 w-full sm:w-auto">
+                    {tabs.map(([key, label, count]) => (
+                        <button key={key} onClick={() => setActiveTab(key)}
+                            className={`flex-1 sm:flex-none px-4 py-2 rounded-xl text-sm font-semibold transition-all
+                                ${activeTab === key ? 'bg-white text-gray-900 shadow-card' : 'text-gray-500 hover:text-gray-800'}`}>
+                            {label}
+                            {!loading && count > 0 && <span className={`ml-2 text-xs px-1.5 py-0.5 rounded-full ${activeTab === key ? 'bg-brand text-white' : 'bg-gray-300 text-gray-700'}`}>{count}</span>}
+                        </button>
+                    ))}
                 </div>
             </div>
-            <TransitionGroup>
-                <CSSTransition key={activeTab} timeout={300} classNames="fade">
-                    <div style={{ padding: '20px' }}>
 
-                        {/* Active Placed Orders */}
-
-                        {activeTab === 'placed' && sortOrders(placedOrders)?.map((activeOrder) => {
-                            return activeOrder?.pdfLink ? (
-                                activeOrder?.orderStatus !== "Cancelled" && activeOrder?.orderStatus !== "Delivered" && (
-                                    <section className="flex flex-col justify-between mb-6 py-2 px-4 rounded-lg bg-white shadow-lg border border-blue-500">
-                                        <h2 className="bg-blue-600 text-gray-100 text-center mt-2 rounded-lg text-lg py-1 font-semibold">
-                                            Order Status : {activeOrder?.orderStatus}
-                                        </h2>
-                                        <h2 className="bg-blue-800 text-white italic text-center text-base mt-2 rounded-lg py-1 font-semibold">
-                                            Order ID : {activeOrder?._id}
-                                        </h2>
-                                        <h2 className="bg-blue-800 text-white italic text-center text-base mt-2 rounded-lg py-1 font-semibold">
-                                            {activeOrder?.shopId?.shopName || "Not Found"}
-                                        </h2>
-                                        <p className="italic mt-2">
-                                            The printing order placed at {activeOrder?.shopId?.shopName} needs to be picked up. Contact owner for more details.
-                                        </p>
-                                        <p><b>Added comments:</b> {activeOrder?.comments || "None"}</p>
-                                        <div className="flex items-center justify-between px-3 w-full mt-3 h-fit py-2 rounded-xl bg-blue-100">
-                                            <div className="flex items-center gap-3">
-                                                <span className="bg-red-400 text-white p-1 text-lg rounded-full h-10 w-10 flex items-center justify-center">{activeOrder?.shopId?.owner?.name[0]}</span>
-                                                <span>
-                                                    <p className="text-lg font-semibold">{activeOrder?.shopId?.owner?.name}</p>
-                                                </span>
-                                            </div>
-                                            <span>
-                                                <MdCall onClick={() => {
-                                                    alert(`Call : ${activeOrder?.shopId?.owner?.phone}`)
-                                                }} size={22} className="mr-2" />
-                                            </span>
-                                        </div>
-                                        {activeOrder?.orderStatus === "Out for Delivery" && (
-                                            <span className='w-full text-sm mt-3 text-center'>
-                                                Your order is Out For Delivery. Kindly share the below OTP with {activeOrder?.deliveryPersonId?.name} to accept the order.
-                                                <div className='text-lg bg-blue-600 text-white mt-2 rounded-lg'>OTP : {activeOrder?.otp}</div>
-                                            </span>
-                                        )}
-                                        {activeOrder?.orderStatus === "Completed" && (
-                                            <button
-                                                onClick={() => markPrintAsPickedup(activeOrder?._id)}
-                                                className='flex my-4 w-full items-center flex-center gap-1 bg-green-600 text-white text- py-2 text-base rounded-full justify-center active:scale-95'>
-                                                <MdDone size={20} /> Mark Order as Picked Up
-                                            </button>
-                                        )}
-                                    </section>)
-                            ) : (
-                                activeOrder?.orderStatus !== "Pending" && activeOrder?.orderStatus !== "Cancelled" && activeOrder?.orderStatus !== "Delivered" && (
-                                    <section className="flex flex-col justify-between mb-6 py-2 px-4 rounded-lg bg-white shadow-lg border border-blue-500">
-                                        <h2 className="bg-blue-600 text-gray-100 text-center mt-2 rounded-lg text-lg py-1 font-semibold">
-                                            Order Status : {activeOrder?.orderStatus}
-                                        </h2>
-                                        <h2 className="bg-blue-800 text-white italic text-center text-base mt-2 rounded-lg py-1 font-semibold">
-                                            Order ID : {activeOrder?._id}
-                                        </h2>
-                                        <h2 className="bg-blue-800 text-white italic text-center text-base mt-2 rounded-lg py-1 font-semibold">
-                                            {activeOrder?.shopId?.shopName || "Not Found"}
-                                        </h2>
-                                        <p className="italic mt-2">
-                                            Your order of
-                                        </p>
-                                        <ol className="list-disc ml-6">
-                                            {activeOrder?.productDetails?.map((item) => {
-                                                return <li className="font-semibold italic">{item?.totalPrice / item?.item?.price} x {item?.item?.productName}</li>
-                                            })}
-                                        </ol>
-                                        <p className="italic mt-2">
-                                            is placed successfully.
-                                        </p>
-                                        <p className="italic mt-2">
-                                            Please contact {activeOrder?.deliveryPersonId?.name} for more details.
-                                        </p>
-                                        <p><b>Added comments:</b> {activeOrder?.comments || "None"}</p>
-                                        <div className="flex items-center justify-between px-3 w-full mt-3 h-fit py-2 rounded-xl bg-blue-100">
-                                            <div className="flex items-center gap-3">
-                                                <span className="bg-red-400 text-white p-1 text-lg rounded-full h-10 w-10 flex items-center justify-center">{activeOrder?.deliveryPersonId?.name[0]}</span>
-                                                <span>
-                                                    <p className="text-lg font-semibold">{activeOrder?.deliveryPersonId?.name}</p>
-                                                    <p className="text-sm">SID: {activeOrder?.deliveryPersonId?.sid}</p>
-                                                </span>
-                                            </div>
-                                            <span>
-                                                <MdCall onClick={() => {
-                                                    alert(`Call : ${activeOrder?.deliveryPersonId?.phone}`)
-                                                }} size={22} className="mr-2" />
-                                            </span>
-                                        </div>
-                                        {activeOrder?.orderStatus === "Out for Delivery" && (
-                                            <span className='w-full text-sm mt-3 text-center'>
-                                                Your order is Out For Delivery. Kindly share the below OTP with {activeOrder?.deliveryPersonId?.name} to accept the order.
-                                                <div className='text-lg bg-blue-600 text-white mt-2 rounded-lg'>OTP : {activeOrder?.otp}</div>
-                                            </span>
-                                        )}
-                                    </section>
-                                )
-                            )
-                        })}
-                        {activeTab === 'placed' && placedOrders.length === 0 && <p className='text-center'>No Active Placed Orders</p>}
-
-                        {/* Active Delivery Orders */}
-
-                        {activeTab === 'delivery' && deliveryOrders && (deliveryOrders?.map((orderForDelivery) => {
-                            return (
-                                <section className="w-full px-4 py-2 mb-8 bg-white border border-black shadow h-fit rounded-lg">
-                                    <h2 className="bg-black text-white text-center mt-2 rounded-lg text-lg py-1 font-semibold">
-                                        Active Order for {orderForDelivery?.userId?.name?.split(" ", 2)[0]}
-                                    </h2>
-                                    <h2 className="bg-black italic text-base text-white text-center mt-2 rounded-lg py-1 font-semibold">
-                                        from {orderForDelivery?.shopId?.shopName}
-                                    </h2>
-                                    {/* <h2 className=" text-black text-center mt-2 rounded-lg text-lg py-1 font-semibold">
-                                        {new Date(orderForDelivery?.updatedAt).toLocaleString("en-US", {
-                                            dateStyle: "medium",
-                                            timeStyle: "short"
-                                        })}
-                                    </h2> */}
-                                    <p className="mt-2"><b>Name:</b> {orderForDelivery?.userId?.name}</p>
-                                    <p><b>Order ID:</b> {orderForDelivery?._id}</p>
-                                    <p><b>Details:</b></p>
-                                    <ol className="list-disc ml-6 w-fit pr-3 bg-gray-100 pl-6 py-2 rounded-2xl">
-                                        {orderForDelivery?.productDetails?.map((item) => {
-                                            return <li className="font-semibold italic">{item?.totalPrice / item?.item?.price} x {item?.item?.productName}</li>
-                                        })}
-                                    </ol>
-                                    <p><b>Address:</b> {orderForDelivery?.userId?.address}</p>
-                                    <p><b>User Contact:</b> {orderForDelivery?.userId?.phone}</p>
-                                    <p><b>Status:</b> {orderForDelivery?.orderStatus === 'Accepted' ? 'Preparing' : orderForDelivery?.orderStatus}</p>
-                                    <p className="italic mt-2">
-                                        Please contact {orderForDelivery?.userId?.name} for more details.
-                                    </p>
-                                    <div className="flex items-center justify-between px-3 w-full mt-3 h-fit py-2 rounded-xl bg-blue-100">
-                                        <div className="flex items-center gap-3">
-                                            <span className="bg-red-400 text-white p-1 text-lg rounded-full h-10 w-10 flex items-center justify-center">{orderForDelivery?.userId?.name[0]}</span>
-                                            <span>
-                                                <p className="text-lg font-semibold">{orderForDelivery?.userId?.name}</p>
-                                                <p className="text-sm">SID: {orderForDelivery?.userId?.sid}</p>
-                                            </span>
-                                        </div>
-                                        <span>
-                                            <MdCall onClick={() => {
-                                                alert(`Call : ${orderForDelivery?.userId?.phone || "Not Found"}`)
-                                            }} size={22} className="mr-2" />
-                                        </span>
-                                    </div>
-                                    {orderForDelivery?.orderStatus === "Completed" && <button
-                                        onClick={() => markAsPickedup(orderForDelivery?._id)
-                                        }
-                                        className='flex my-4 w-full items-center flex-center gap-1 bg-green-600 text-white text- py-2 text-base rounded-full justify-center active:scale-95'>
-                                        <MdDone size={20} /> Mark Order as Picked Up
-                                    </button>}
-                                    {orderForDelivery?.orderStatus === "Out for Delivery" && (
-                                        <div className="text-center mt-4">
-                                            <div className="flex justify-center space-x-2 mb-2">
-                                                {[...Array(4)].map((_, index) => (
-                                                    <input
-                                                        key={index}
-                                                        type="text"
-                                                        maxLength="1"
-                                                        className="w-12 h-12 border border-gray-300 rounded-md text-center text-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                                        onChange={(e) => {
-                                                            const value = e.target.value;
-                                                            if (value.length === 1) {
-                                                                const nextInput = e.target.nextElementSibling;
-                                                                if (nextInput) {
-                                                                    nextInput.focus();
-                                                                }
-                                                            }
-                                                            setOtpCode((prev) => {
-                                                                const newOtp = prev.split('');
-                                                                newOtp[index] = value;
-                                                                return newOtp.join('');
-                                                            });
-                                                        }}
-                                                    />
-                                                ))}
-                                            </div>
-                                            <div className='flex items-center justify-center mb-4'>
-                                                {error && <ErrorPop text={error} />}
-                                            </div>
-                                            {otpCode?.length === 4 ? <button onClick={() => submitOTP(orderForDelivery?._id)} className="bg-black mb-2 text-white px-4 py-2 rounded-md active:scale-95">Submit</button> : <button disabled onSubmit={() => submitOTP(orderForDelivery?._id)} className="bg-black mb-2 text-white px-4 py-2 rounded-md disabled:opacity-40">Submit</button>}
-                                        </div>
-                                    )}
-                                </section>
-                            )
-                        })
-                        )}
-                        {activeTab === 'delivery' && !deliveryOrders.length && <p className='text-center text-sm'>No Active Orders for Delivery. Enable <b>'Earn Coins'</b> Option to get LIVE order update when someone requires a delivery!</p>}
-
-                        {/* Past Orders */}
-                        {activeTab === 'past' && (
-                            placedOrders?.map((activeOrder) => {
-                                return activeOrder?.pdfLink ? (
-                                    activeOrder?.orderStatus !== "Pending" && activeOrder?.orderStatus !== "Accepted" && activeOrder?.orderStatus !== "Completed" && activeOrder?.orderStatus !== "Out for Delivery" && (
-                                        <section className="flex flex-col justify-between mb-6 py-2 px-4 rounded-lg bg-white shadow-lg border border-black">
-                                            <h2 className={activeOrder?.orderStatus === "Cancelled" ? "bg-red-600 text-gray-100 text-center mt-2 rounded-lg text-lg py-1 font-semibold" : activeOrder?.orderStatus === "Delivered" ? "bg-green-600 text-gray-100 text-center mt-2 rounded-lg text-lg py-1 font-semibold" : "bg-blue-600 text-gray-100 text-center mt-2 rounded-lg text-lg py-1 font-semibold"}>
-                                                Order Status : {activeOrder?.orderStatus}
-                                            </h2>
-                                            <p className="italic mt-2">
-                                                Order Details:
-                                            </p>
-                                            <p>
-                                                <b>Print Link:</b>
-                                                <a href={activeOrder.pdfLink} target="_blank" rel="noreferrer" className="text-blue-600 flex w-full text-wrap underline break-all">
-                                                    {activeOrder.pdfLink}
-                                                </a>
-                                                <b>Vendor: </b>
-                                                <i>{activeOrder?.shopId?.shopName}</i>
-                                            </p>
-                                            <p className="italic mt-2">
-                                                Date:&nbsp;
-                                                {new Date(activeOrder?.updatedAt).toLocaleString("en-US", {
-                                                    dateStyle: "medium",
-                                                    timeStyle: "short"
-                                                })}
-                                            </p>
-                                        </section>
-                                    )
-                                ) : (
-                                    activeOrder?.orderStatus !== "Pending" && activeOrder?.orderStatus !== "Accepted" && activeOrder?.orderStatus !== "Completed" && activeOrder?.orderStatus !== "Out for Delivery" && (
-                                        <section className="flex flex-col justify-between mb-6 py-2 px-4 rounded-lg bg-white shadow-lg border border-black">
-                                            <h2 className={activeOrder?.orderStatus === "Cancelled" ? "bg-red-600 text-gray-100 text-center mt-2 rounded-lg text-lg py-1 font-semibold" : activeOrder?.orderStatus === "Delivered" ? "bg-green-600 text-gray-100 text-center mt-2 rounded-lg text-lg py-1 font-semibold" : "bg-blue-600 text-gray-100 text-center mt-2 rounded-lg text-lg py-1 font-semibold"}>
-                                                Order Status : {activeOrder?.orderStatus}
-                                            </h2>
-                                            <p className="italic mt-2">
-                                                Order Details:
-                                            </p>
-                                            <ol className="list-disc ml-6">
-                                                {activeOrder?.productDetails?.map((item) => {
-                                                    return <li className="font-semibold italic">{item?.totalPrice / item?.item?.price} x {item?.item?.productName}</li>
-                                                })}
-                                            </ol>
-                                            <p className="italic mt-2">
-                                                Date:&nbsp;
-                                                {new Date(activeOrder?.updatedAt).toLocaleString("en-US", {
-                                                    dateStyle: "medium",
-                                                    timeStyle: "short"
-                                                })}
-                                            </p>
-                                        </section>
-                                    )
-                                )
-                            })
-                        )}
-
-                        {/* Shopkeeper past orders */}
-                        {activeTab === 'past' && user?.role === "Shopkeeper" && (
-                            shopPastOrders?.map((pastOrder) => (
-                                <section key={pastOrder?._id} className="flex flex-col justify-between mb-6 py-2 px-4 rounded-lg bg-white shadow-lg border border-black">
-                                    <h2 className={pastOrder?.orderStatus === "Cancelled" ? "bg-red-600 text-gray-100 text-center mt-2 rounded-lg text-lg py-1 font-semibold" : pastOrder?.orderStatus === "Delivered" ? "bg-green-600 text-gray-100 text-center mt-2 rounded-lg text-lg py-1 font-semibold" : "bg-blue-600 text-gray-100 text-center mt-2 rounded-lg text-lg py-1 font-semibold"}>
-                                        Order Status : {pastOrder?.orderStatus}
-                                    </h2>
-                                    <p className="italic mt-2">
-                                        Order Details:
-                                    </p>
-                                    <ol className="list-disc ml-6">
-                                        {pastOrder?.productDetails?.map((item) => (
-                                            <li key={item?.item?._id} className="font-semibold italic">{item?.totalPrice / item?.item?.price} x {item?.item?.productName}</li>
-                                        ))}
-                                    </ol>
-                                    <p className="italic mt-2">
-                                        Date:&nbsp;
-                                        {new Date(pastOrder?.updatedAt).toLocaleString("en-US", {
-                                            dateStyle: "medium",
-                                            timeStyle: "short"
-                                        })}
-                                    </p>
-                                </section>
-                            ))
-                        )}
-                        <div className='w-full h-10'></div>
-                    </div>
-                </CSSTransition>
-            </TransitionGroup>
-            <BottomNav />
-            <style jsx>{`
-        .fade-enter {
-          opacity: 0;
-          transform: translateY(-10px);
-        }
-        .fade-enter-active {
-          opacity: 1;
-          transform: translateY(0);
-          transition: opacity 300ms, transform 300ms;
-        }
-        .fade-exit {
-          opacity: 1;
-          transform: translateY(0);
-        }
-        .fade-exit-active {
-          opacity: 0;
-          transform: translateY(-10px);
-          transition: opacity 300ms, transform 300ms;
-        }
-      `}</style>
+            {loading ? (
+                <ListSkeleton rows={3} />
+            ) : list.length === 0 ? (
+                <EmptyState icon={IoBagCheckOutline} title={empty[0]} text={empty[1]} />
+            ) : (
+                <div key={activeTab} className="grid gap-5 lg:grid-cols-2 items-start">
+                    {list.map(render)}
+                </div>
+            )}
         </div>
     );
 };

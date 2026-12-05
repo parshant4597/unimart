@@ -1,19 +1,26 @@
-import React from 'react'
+import React, { useState } from 'react'
+import { MdDone, MdOutlineMail } from 'react-icons/md'
+import Loading from '../General/Loading'
 
-const Request = ({ name, image, shopName, email, onClick }) => {
+const Request = ({ name, image, shopName, email, shopType, onClick, style }) => {
+    const [busy, setBusy] = useState(false);
+    const approve = async () => {
+        setBusy(true);
+        try { await onClick(); } finally { setBusy(false); }
+    };
+
     return (
-        <div className="bg-white mt-4 border shadow-md rounded-xl px-4 py-4 text-lg font-medium text-gray-900 flex flex-col items-start">
-            <div style={{ backgroundImage: `url(${image})` }} className="h-40 rounded-xl border-2 border-black mb-2 w-full bg-cover"></div>
-            <p className="text-justify"><b>Name:</b> {name}</p>
-            <p className="text-justify"><b>Email:</b> {email}</p>
-            <p className="text-justify">
-                <b>Restaurant:</b> {shopName}
-            </p>
-            <div className="flex mt-4 w-full">
-                <button
-                    onClick={() => onClick()}
-                    className="w-full h-12 bg-green-200 text-lg font-bold text-black rounded-lg border-2 border-green-300 active:scale-95">
-                    Accept
+        <div style={style} className="card card-hover overflow-hidden animate-slide-up">
+            <div className="relative h-36 bg-gray-100">
+                {image && <img src={image} alt={shopName} className="w-full h-full object-cover" loading="lazy" />}
+                {shopType && <span className="absolute top-3 left-3 text-xs font-semibold uppercase bg-white/90 px-2 py-1 rounded-md">{shopType}</span>}
+            </div>
+            <div className="p-4">
+                <h3 className="text-lg font-bold">{shopName}</h3>
+                <p className="text-sm text-gray-600 mt-1">Owner: {name}</p>
+                <p className="text-sm text-gray-500 flex items-center gap-1 truncate"><MdOutlineMail /> {email}</p>
+                <button onClick={approve} disabled={busy} className="btn w-full mt-4 bg-green-600 hover:bg-green-700 text-white">
+                    {busy ? <Loading size="sm" light /> : <><MdDone size={20} /> Approve shop</>}
                 </button>
             </div>
         </div>

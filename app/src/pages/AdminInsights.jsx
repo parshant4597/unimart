@@ -1,130 +1,85 @@
 import React, { useEffect, useState } from "react";
-import { FaArrowLeftLong } from "react-icons/fa6";
-import BottomNav from "../components/General/BottomNav";
 import axios from 'axios';
+import { MdStorefront, MdOutlineLocalPrintshop, MdFastfood, MdVerified } from "react-icons/md";
+import { PiStudent } from "react-icons/pi";
 import Request from "../components/Admin/Request";
+import EmptyState from "../components/UI/EmptyState";
+import { CardSkeleton, Skeleton } from "../components/UI/Skeleton";
+import { toast } from "../components/UI/toast";
 
 const AdminInsights = () => {
     const [requests, setRequests] = useState([]);
-    const [restaurants, setRestaurants] = useState([]);
+    const [shops, setShops] = useState([]);
     const [totalUsers, setTotalUsers] = useState(0);
+    const [loading, setLoading] = useState(true);
 
-    const getShops = async () => {
-        const response = await axios.get(`${import.meta.env.VITE_SHOP_BASE_URL}/get-shops`);
-        // console.log(response.data.users);
-        setRestaurants(response.data.shops);
-    }
+    const load = async () => {
+        const [s, u, r] = await Promise.allSettled([
+            axios.get(`${import.meta.env.VITE_SHOP_BASE_URL}/get-shops`),
+            axios.get(`${import.meta.env.VITE_USER_BASE_URL}/all`),
+            axios.get(`${import.meta.env.VITE_SHOP_BASE_URL}/get-unverified`),
+        ]);
+        if (s.status === 'fulfilled') setShops(s.value.data.shops || []);
+        if (u.status === 'fulfilled') setTotalUsers(u.value.data.students?.length || 0);
+        if (r.status === 'fulfilled') setRequests(r.value.data.shops || []);
+        setLoading(false);
+    };
 
-    const getUnverifiedShops = async () => {
+    // Load once (this used to re-fetch in an endless loop)
+    useEffect(() => { load(); }, []);
+
+    const verifyShop = async (shop) => {
         try {
-            const res = await axios.get(`${import.meta.env.VITE_SHOP_BASE_URL}/get-unverified`);
-            setRequests(res.data.shops);
-            console.log(res);
-        } catch (error) {
-            console.log(error);
+            await axios.post(`${import.meta.env.VITE_USER_BASE_URL}/verify-shop`, { shopId: shop._id });
+            toast.success(`${shop.shopName} is now live`);
+            setRequests((prev) => prev.filter((x) => x._id !== shop._id));
+            setShops((prev) => [...prev, { ...shop, verified: true }]);
+        } catch (e) {
+            toast.error(e?.response?.data?.message || 'Could not approve the shop');
         }
-    }
+    };
 
-    const getAllUsers = async () => {
-        try {
-            const response = await axios.get(`${import.meta.env.VITE_USER_BASE_URL}/all`);
-            console.log(response);
-            setTotalUsers(response.data.students.length);
-        } catch (error) {
-            console.error("Error fetching all users:", error);
-        }
-    }
+    const stats = [
+        { label: 'Students', value: totalUsers, icon: PiStudent, cls: 'from-sky-500 to-indigo-500' },
+        { label: 'Live shops', value: shops.length, icon: MdStorefront, cls: 'from-brand to-orange-400' },
+        { label: 'Food shops', value: shops.filter((s) => s.shopType === 'food').length, icon: MdFastfood, cls: 'from-emerald-500 to-teal-500' },
+        { label: 'Print shops', value: shops.filter((s) => s.shopType === 'print').length, icon: MdOutlineLocalPrintshop, cls: 'from-violet-500 to-fuchsia-500' },
+    ];
 
-    useEffect(() => {
-        getAllUsers();
-    }, [totalUsers])
-
-    useEffect(() => {
-        getShops();
-        getUnverifiedShops();
-    }, [requests, restaurants])
-    
-    const verifyShop = async (shopId) => {
-        try {
-            const res = await axios.post(`${import.meta.env.VITE_USER_BASE_URL}/verify-shop`, {
-                shopId: shopId
-            })
-            getShops();
-            // console.log("res : ", res);
-        } catch (error) {
-            // console.log(error);
-        }
-    }
     return (
-        <div className="p-6 h-screen w-full bg-white">
-            {/* Top Header */}
-            <header className="flex justify-center items-center mb-5">
-                {/* Admin Insights Heading */}
-                <div className="text-3xl font-semibold text-gray-900 text-center">Admin Insights</div>
-            </header>
+        <div className="page">
+            <h1 className="page-title">Admin dashboard</h1>
+            <p className="text-gray-500 mb-6">Overview of everyone on UniMart.</p>
 
-            {/* Stats Boxes */}
-            <div className="flex justify-around">
-                <div className="h-32 w-36 bg-[#a75b2f] rounded-3xl p-5 text-center text-lg font-semibold text-gray-50 flex flex-col justify-center items-center">
-                    <p className="text-6xl">{restaurants?.length}</p>
-                    <p className="text-lg">Shopkeepers Registered</p>
-                </div>
-                <div className="h-32 w-36 bg-white rounded-3xl p-6 text-lg border-4 border-[#a75b2f] font-semibold text-[#a75b2f] flex flex-col justify-center text-center items-center">
-                    <p className="text-6xl">{totalUsers}</p>
-                    <p className="text-lg">Students Registered</p>
-                </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+                {stats.map(({ label, value, icon: Icon, cls }, i) => (
+                    <div key={label} style={{ animationDelay: `${i * 60}ms`, animationFillMode: 'both' }}
+                        className={`relative overflow-hidden rounded-2xl p-5 text-white bg-gradient-to-br ${cls} shadow-card animate-slide-up`}>
+                        <Icon className="absolute -right-2 -bottom-2 text-7xl opacity-20" />
+                        <p className="text-sm text-white/80">{label}</p>
+                        {loading ? <Skeleton className="h-9 w-12 mt-1 bg-white/30" /> : <p className="text-4xl font-bold tabular-nums">{value}</p>}
+                    </div>
+                ))}
             </div>
 
-            {/* Cover Image Section */}
-            {/* <section className="mt-4 coverImageContainer flex justify-center items-center relative mb-4">
-                <img
-                    src="https://img.pikbest.com/templates/20240602/food-burger-restaurant-offer-web-banner-design_10587345.jpg!sw800"
-                    alt="burger"
-                    className="h-56 w-full max-w-xl rounded-3xl"
-                />
-            </section>
-            <p>Days Left : 5</p> */}
-
-            {/* Request Section */}
-            {/* <div className="mt-5">
-                <p className="ml-3 text-center text-xl font-semibold text-gray-900 mb-4">Advertisement Requests</p>
-                <div className="w-full mb-2 flex border border-gray-700 shadow-lg h-20 rounded-xl overflow-hidden">
-                    <img src="https://www.literacyideas.com/wp-content/uploads/2021/08/1_img_6107cb72d2d9b.jpg" alt="" />
-                    <div className="px-2 py-1">
-                        <span className="block">Shop: FnK Cafe</span>
-                        <span className="block">Duration: 30 days</span>
-                        <span className="block">Bid: 30pts</span>
-                    </div>
-                </div>
-                <div className="w-full mb-2 flex border border-gray-700 shadow-lg h-20 rounded-xl overflow-hidden">
-                    <img src="https://www.literacyideas.com/wp-content/uploads/2021/08/1_img_6107cb72d2d9b.jpg" alt="" />
-                    <div className="px-2 py-1">
-                        <span className="block">Shop: FnK Cafe</span>
-                        <span className="block">Duration: 30 days</span>
-                        <span className="block">Bid: 30pts</span>
-                    </div>
-                </div>
-                <div className="w-full mb-2 flex border border-gray-700 shadow-lg h-20 rounded-xl overflow-hidden">
-                    <img src="https://www.literacyideas.com/wp-content/uploads/2021/08/1_img_6107cb72d2d9b.jpg" alt="" />
-                    <div className="px-2 py-1">
-                        <span className="block">Shop: FnK Cafe</span>
-                        <span className="block">Duration: 30 days</span>
-                        <span className="block">Bid: 30pts</span>
-                    </div>
-                </div>
-            </div> */}
-
-            {/* Request Section */}
-            <div className="mt-5">
-                <p className="ml-3 text-center text-xl font-semibold text-gray-900 mb-4">Incoming Shop Registrations</p>
-                {requests && requests.map((req) => {
-                    return (
-                        <Request onClick={() => verifyShop(req?._id)} key={req?._id} name={req?.owner?.name} image={req?.shopImage} email={req?.owner?.email} shopName={req?.shopName} />
-                    )
-                })}
+            <div className="flex items-center gap-2 mb-4">
+                <h2 className="text-xl font-bold">Shops waiting for approval</h2>
+                {!loading && requests.length > 0 && <span className="bg-brand text-white text-xs font-semibold px-2 py-0.5 rounded-full">{requests.length}</span>}
             </div>
-            <div className="h-20"></div>
-            <BottomNav />
+
+            {loading ? (
+                <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{[0, 1, 2].map((i) => <CardSkeleton key={i} />)}</div>
+            ) : requests.length === 0 ? (
+                <div className="card"><EmptyState icon={MdVerified} title="All caught up" text="New shop registrations will appear here for approval." /></div>
+            ) : (
+                <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                    {requests.map((req, i) => (
+                        <Request key={req._id} style={{ animationDelay: `${i * 60}ms`, animationFillMode: 'both' }}
+                            onClick={() => verifyShop(req)} name={req?.owner?.name} image={req?.shopImage} email={req?.owner?.email}
+                            shopName={req?.shopName} shopType={req?.shopType} />
+                    ))}
+                </div>
+            )}
         </div>
     );
 };

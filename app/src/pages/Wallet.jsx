@@ -1,169 +1,177 @@
-import React, { useContext, useEffect, useState } from 'react';
-import BottomNav from '../components/General/BottomNav';
-import { BsCopy, BsShare, BsWallet2 } from 'react-icons/bs';
+import React, { useContext, useEffect, useMemo, useState } from 'react';
+import { BsCopy, BsWallet2 } from 'react-icons/bs';
+import { FiPlus, FiGift, FiSend } from 'react-icons/fi';
 import Transaction from '../components/Wallet/Transaction';
 import axios from 'axios';
 import { UserDataContext } from '../context/UserContext';
 import { loadUserFromServer } from '../utils/UpdateUser.js';
 import ErrorPop from '../components/General/ErrorPop';
-import { MdDone, MdDownloadDone, MdOutlineDone } from 'react-icons/md';
+import Loading from '../components/General/Loading';
+import EmptyState from '../components/UI/EmptyState';
+import { ListSkeleton } from '../components/UI/Skeleton';
+import { toast } from '../components/UI/toast';
+
+const FILTERS = [['all', 'All'], ['in', 'Received'], ['out', 'Spent']];
 
 const Wallet = () => {
     const { user, setUser } = useContext(UserDataContext);
     const [transactions, setTransactions] = useState([]);
-    const [error, setError] = useState(null);
-    const [amount, setAmount] = useState(null);
-    const [transactionType, setTransactionType] = useState("Test Points");
-    const [txnUserId, setTxnUserId] = useState("");
-    const [password, setPassword] = useState("");
-    const [success, setSuccess] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [filter, setFilter] = useState('all');
+    const [error, setError] = useState('');
+    const [amount, setAmount] = useState('');
+    const [transactionType, setTransactionType] = useState('Test Points');
+    const [txnUserId, setTxnUserId] = useState('');
+    const [password, setPassword] = useState('');
+    const [sending, setSending] = useState(false);
+    const referalCode = user?.referalCode;
 
-    const handleCopy = () => {
-        navigator.clipboard.writeText(referalCode).then(() => {
-            alert('Referral code copied to clipboard!');
-        }).catch(err => {
-            console.error('Failed to copy referral code: ', err);
-        });
+    const handleCopy = async () => {
+        try {
+            await navigator.clipboard.writeText(referalCode);
+            toast.success('Invite code copied!');
+        } catch {
+            toast.error('Could not copy. Select the code and copy it by hand.');
+        }
     };
-
-//     const handleShare = () => {
-//         const message = `🌟 Welcome to UniMart! 🎉
-        
-// UniMart is your ultimate platform to get your orders delivered at your hostel door! Whether you're looking for print-on-demand, food pre-order to avoid queues are delivery in exchange of some coins, it is for you. It’s a one-stop shop for everything you need on campus. Join today and explore great deals! 🚀
-
-// Use my referral code *${referalCode}* to get exclusive discounts! 🎁 Don't miss out on this opportunity to save while shopping at UniMart!
-
-// Join now ➡️ ${import.meta.env.FRONTEND_URL}/register?referal=${referalCode} 🌍
-
-// #UniMart #CampusShopping #ReferralCode`;
-//         const whatsappUrl = `whatsapp://send?text=${encodeURIComponent(message)}`;
-
-//         // Open WhatsApp with the pre-filled message
-//         window.open(whatsappUrl, "_blank");
-//     };
-    const referalCode = user?.referalCode; // This should be fetched from the backend 
-
-    const sortedTransactions = [...transactions].sort(
-        (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
-    );
 
     const handleTransfer = async (e) => {
         e.preventDefault();
-        setError("");
-
+        setError('');
+        setSending(true);
         try {
-            // Perform the transfer request
-            const response = await axios.post(`${import.meta.env.VITE_USER_BASE_URL}/transfer-points`, {
+            await axios.post(`${import.meta.env.VITE_USER_BASE_URL}/transfer-points`, {
                 userSID: txnUserId,
-                adminId: user?._id, // Confirm if this is the correct field
-                amount: amount,
+                adminId: user?._id,
+                amount,
                 title: transactionType,
-                password: password,
+                password,
             });
-
-            // Show success feedback
-            setSuccess(true);
-            setTimeout(() => setSuccess(false), 3000);
-
-            // Reset form fields
-            setAmount("");
-            setTxnUserId("");
-            setPassword("");
-            setTransactionType("Test Points");
-
-            // Reload user profile
+            toast.success(`${amount} coins sent to SID ${txnUserId}`);
+            setAmount('');
+            setTxnUserId('');
+            setPassword('');
+            setTransactionType('Test Points');
             await loadUserFromServer(user?._id, setUser);
-
-            // console.log("Transfer successful:", response);
-        } catch (error) {
-            // Handle error feedback
-            setError(error?.response?.data?.message || "Something went wrong. Please try again.");
-            console.error("Error transferring points:", error);
+        } catch (err) {
+            setError(err?.response?.data?.message || 'Something went wrong. Please try again.');
+        } finally {
+            setSending(false);
         }
     };
 
-    const getTransactions = async () => {
-        try {
-            axios.get(`${import.meta.env.VITE_USER_BASE_URL}/transactions/${user?._id}`).then((res) => {
-                setTransactions(res.data.transactions);
-            });
-        } catch (error) {
-            // console.error(error)
-
-        }
-    }
-
     useEffect(() => {
-        getTransactions();
-    }, [user?._id, user?.coins]); // refresh when the balance changes (was an endless loop)
+        if (!user?._id) return;
+        axios.get(`${import.meta.env.VITE_USER_BASE_URL}/transactions/${user?._id}`)
+            .then((res) => setTransactions(res.data.transactions || []))
+            .catch(() => { })
+            .finally(() => setLoading(false));
+    }, [user?._id, user?.coins]); // refresh when the balance changes
+
+    const rows = useMemo(() => {
+        const list = transactions
+            .map((t) => ({ ...t, value: (t?.coinsEarned || 0) - (t?.coinsSpent || 0) }))
+            .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        if (filter === 'in') return list.filter((t) => t.value > 0);
+        if (filter === 'out') return list.filter((t) => t.value <= 0);
+        return list;
+    }, [transactions, filter]);
+
+    const earned = transactions.reduce((n, t) => n + (t?.coinsEarned || 0), 0);
+    const spent = transactions.reduce((n, t) => n + (t?.coinsSpent || 0), 0);
 
     return (
-        <>
-            <div className="px-3 py-4 w-screen h-full select-none bg-white">
-                <div className='bg-[url("https://static.vecteezy.com/system/resources/thumbnails/011/731/472/small/orange-abstract-background-with-geometric-shapes-concept-free-vector.jpg")] bg-cover h-fit rounded-3xl py-4 px-4'>
-                    <div className="flex justify-between">
-                        <h1 className="text-white font-semibold text-2xl">UniPoints</h1>
-                        <button onClick={(e) => {
-                            e.preventDefault();
-                            window.location.href = 'https://forms.gle/XLwBBZ4aGMaQxNKL9';
-                        }} className="text-white border px-2 rounded-full active:scale-95">+ Add</button>
+        <div className="page">
+            <h1 className="page-title mb-5">Wallet</h1>
+
+            <div className="grid gap-6 lg:grid-cols-5 items-start">
+                {/* Left column */}
+                <div className="lg:col-span-2 space-y-5 lg:sticky lg:top-8">
+                    {/* Balance card */}
+                    <div className="relative overflow-hidden rounded-3xl p-6 text-white bg-gradient-to-br from-brand via-orange-500 to-amber-400 shadow-lift">
+                        <div className="absolute -right-10 -top-10 w-40 h-40 rounded-full bg-white/10" />
+                        <div className="absolute -right-4 bottom-[-50px] w-32 h-32 rounded-full bg-white/10" />
+                        <div className="relative flex justify-between items-start">
+                            <p className="font-semibold text-white/90">UniPoints balance</p>
+                            <a href="https://forms.gle/XLwBBZ4aGMaQxNKL9" target="_blank" rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-sm bg-white/20 hover:bg-white/30 px-3 py-1 rounded-full transition-colors">
+                                <FiPlus /> Add
+                            </a>
+                        </div>
+                        <div className="relative mt-3 flex items-center gap-3">
+                            <BsWallet2 size={28} className="text-yellow-200" />
+                            <p className="text-5xl font-bold tabular-nums">{user?.coins ?? 0}<span className="text-2xl font-semibold ml-1">pts</span></p>
+                        </div>
+                        <div className="relative grid grid-cols-2 gap-3 mt-6 pt-4 border-t border-dashed border-white/40 text-sm">
+                            <div><p className="text-white/70">Received</p><p className="font-semibold text-lg">+{earned}</p></div>
+                            <div><p className="text-white/70">Spent</p><p className="font-semibold text-lg">−{spent}</p></div>
+                        </div>
+                        <p className="relative mt-4 text-xs text-white/80 truncate">{user?.name} · {user?.role}</p>
                     </div>
-                    <div className="mt-3 flex gap-2 items-center">
-                        <BsWallet2 size={30} color="#fde047" />
-                        <h1 className="text-4xl text-yellow-300 font-semibold">{user?.coins}pts</h1>
-                    </div>
-                    <div className="text-red-50 pt-4 pb-2 border-t border-dashed border-red-50 mt-5 flex flex-col">
-                        <span>{user?.name}</span>
-                        <span className="text-xs">{user?.role}</span>
-                        <span className="text-xs">{user?.email}</span>
-                    </div>
-                </div>
-                {user?.role === 'Admin' && (
-                    <div className="mt-5 border border-gray-200 shadow-lg rounded-xl bg-white h-fit w-full px-3 py-4 flex flex-col items-center">
-                        <h1 className='text-xl font-semibold'>Transfer Coins</h1>
-                        <input value={txnUserId} onChange={(e) => setTxnUserId(e.target.value)} type="text" placeholder="Enter User SID" className="border outline-none border-gray-200 rounded-xl w-full px-2 py-1 mt-2" />
-                        <input value={amount} onChange={(e) => setAmount(e.target.value)} type="number" placeholder="Enter Amount" className="border outline-none border-gray-200 rounded-xl w-full px-2 py-1 mt-2" />
-                        <select value={transactionType} onChange={(e) => setTransactionType(e.target.value)} className="border outline-none border-gray-200 rounded-xl w-full px-2 py-1 mt-2" name="txntype" id="txntype">
-                            <option className='text-sm' value="Admin Transfer">Admin Transfer</option>
-                            <option className='text-sm' value="Test Points">Test Points</option>
-                            <option className='text-sm' value="Refund">Refund</option>
-                        </select>
-                        <input value={password} onChange={(e) => setPassword(e.target.value)} type="password" placeholder="Confirm Password" className="border outline-none border-gray-200 rounded-xl w-full px-2 py-1 mt-2" />
-                        {error && <ErrorPop text={error} />}
-                        {success && (
-                            <div className='flex items-center gap-2 bg-green-300 mt-4 mb-3 py-2 px-3 rounded-xl'>
-                                <MdDownloadDone size={20} />
-                                Coins Transfered Successfully!
+
+                    {user?.role === 'Student' && (
+                        <div className="card p-5">
+                            <div className="flex items-center gap-3 mb-3">
+                                <span className="w-10 h-10 rounded-xl bg-brand-light text-brand flex items-center justify-center"><FiGift size={20} /></span>
+                                <div>
+                                    <p className="font-semibold">Invite friends, earn 20 pts each</p>
+                                    <p className="text-xs text-gray-500">They get points too when they join.</p>
+                                </div>
                             </div>
-                        )}
-                        <button onClick={handleTransfer} className="mt-2 flex justify-center gap-3 self-center py-2 w-full rounded-xl items-center text-white bg-[#FF4539] active:scale-95">
-                            {/* #FF4539 - use this when u change */}
-                            <BsWallet2 />Transfer Coins
-                        </button>
-                    </div>
-                )}
-                {user?.role === 'Student' && (
-                    <div className="mt-5 border border-gray-200 shadow-lg rounded-xl bg-white h-fit w-full px-3 py-4 flex flex-col items-center">
-                        <p>Your Unique referal code is</p>
-                        <p className='text-xl font-mono'>{referalCode}</p>
-                        <p className='text-center text-sm italic'>Share the invite code with your friends to earn 20 points each!</p>
-                        <button onClick={handleCopy} className="mt-2 flex justify-center gap-3 self-center py-2 w-full rounded-xl items-center text-white bg-[#FF4539] active:scale-95">
-                            {/* #FF4539 - use this when u change */}
-                            <BsCopy />Copy Invite Code
-                        </button>
-                    </div>
-                )}
-                <p className="mt-3 font-semibold text-lg">Recent Transactions</p>
-                <div className='bg-white'>
-                    {user?.transactionHistory?.length === 0 && <p className="text-center mt-4 text-gray-400">No transactions yet!</p>}
-                    {sortedTransactions?.map((transaction, index) => (
-                        <Transaction key={index} title={transaction?.title} date={transaction?.createdAt} value={transaction?.coinsEarned - transaction?.coinsSpent} />
-                    ))}
+                            <button onClick={handleCopy} className="group w-full flex items-center justify-between gap-3 border-2 border-dashed border-gray-200 hover:border-brand rounded-xl px-4 py-3 transition-colors">
+                                <span className="font-mono text-lg tracking-wider select-all">{referalCode || '—'}</span>
+                                <span className="inline-flex items-center gap-2 text-brand font-semibold text-sm"><BsCopy className="group-active:scale-90 transition-transform" /> Copy</span>
+                            </button>
+                        </div>
+                    )}
+
+                    {user?.role === 'Admin' && (
+                        <form onSubmit={handleTransfer} className="card p-5 space-y-3">
+                            <h2 className="font-semibold text-lg flex items-center gap-2"><FiSend className="text-brand" /> Transfer coins</h2>
+                            <input required value={txnUserId} onChange={(e) => setTxnUserId(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder="Student SID" className="input" />
+                            <input required min={1} value={amount} onChange={(e) => setAmount(e.target.value)} type="number" placeholder="Amount" className="input" />
+                            <select value={transactionType} onChange={(e) => setTransactionType(e.target.value)} className="input">
+                                <option value="Admin Transfer">Admin Transfer</option>
+                                <option value="Test Points">Test Points</option>
+                                <option value="Refund">Refund</option>
+                            </select>
+                            <input required value={password} onChange={(e) => setPassword(e.target.value)} type="password" autoComplete="current-password" placeholder="Your password (to confirm)" className="input" />
+                            {error && <ErrorPop text={error} />}
+                            <button type="submit" disabled={sending} className="btn-primary w-full">
+                                {sending ? <Loading size="sm" light /> : <><BsWallet2 /> Send coins</>}
+                            </button>
+                        </form>
+                    )}
                 </div>
-                <div className="h-20"></div>
-                <BottomNav />
+
+                {/* Right column: transactions */}
+                <section className="lg:col-span-3">
+                    <div className="flex items-center justify-between gap-3 mb-3">
+                        <h2 className="font-bold text-lg">Transactions</h2>
+                        <div className="inline-flex p-1 rounded-xl bg-gray-200/70 text-sm">
+                            {FILTERS.map(([k, label]) => (
+                                <button key={k} onClick={() => setFilter(k)}
+                                    className={`px-3 py-1 rounded-lg font-medium transition-all ${filter === k ? 'bg-white shadow-card text-gray-900' : 'text-gray-500 hover:text-gray-800'}`}>
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                    {loading ? (
+                        <ListSkeleton rows={5} />
+                    ) : rows.length === 0 ? (
+                        <div className="card"><EmptyState icon={BsWallet2} title="No transactions yet" text="Orders, deliveries and transfers will show up here." /></div>
+                    ) : (
+                        <div key={filter} className="card divide-y divide-gray-100 overflow-hidden">
+                            {rows.map((t, i) => (
+                                <Transaction key={t._id || i} title={t.title} date={t.createdAt} value={t.value}
+                                    style={{ animationDelay: `${Math.min(i, 10) * 30}ms`, animationFillMode: 'both' }} />
+                            ))}
+                        </div>
+                    )}
+                </section>
             </div>
-        </>
+        </div>
     );
 };
 

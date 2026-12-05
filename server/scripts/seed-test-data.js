@@ -22,7 +22,6 @@ import Transaction from '../models/transaction.model.js';
 
 const TEST_EMAIL = /^otp\.unimart\+test-[a-z0-9-]+@gmail\.com$/;
 const email = (tag) => `otp.unimart+test-${tag}@gmail.com`;
-const img = (text) => `https://placehold.co/400x300/FF4539/FFFFFF/png?text=${encodeURIComponent(text)}`;
 
 const clean = async () => {
     const users = await User.find({ email: TEST_EMAIL }).select('_id');
@@ -55,58 +54,158 @@ const clean = async () => {
     return r;
 };
 
+// Real dish photos from Wikimedia Commons (free to use and to link directly)
+const W = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/';
+const U = 'https://upload.wikimedia.org/wikipedia/commons/';
+const photo = {
+    samosa: `${W}c/c4/Samosas%2C_snack_food_at_Wikipedia%27s_16th_Birthday_celebration_in_Chittagong_%2801%29.jpg/960px-Samosas%2C_snack_food_at_Wikipedia%27s_16th_Birthday_celebration_in_Chittagong_%2801%29.jpg`,
+    vadaPav: `${W}4/4e/Vada_Pav-Indian_street_food.JPG/960px-Vada_Pav-Indian_street_food.JPG`,
+    pavBhaji: `${U}4/4a/Bambayya_Pav_bhaji.jpg`,
+    choleBhature: `${W}9/9e/Chole_Bhature_from_Nagpur.JPG/960px-Chole_Bhature_from_Nagpur.JPG`,
+    chai: `${U}8/89/Chai_In_Sakora.jpg`,
+    kathiRoll: `${W}f/fc/Kolkata_Rolls.jpg/960px-Kolkata_Rolls.jpg`,
+    masalaDosa: `${W}b/ba/Masala_Dosa_2023.jpg/960px-Masala_Dosa_2023.jpg`,
+    idli: `${U}1/11/Idli_Sambar.JPG`,
+    meduVada: `${W}1/1b/Medu_Vada.JPG/960px-Medu_Vada.JPG`,
+    uttapam: `${W}c/c6/Mini_Uttappam.jpg/960px-Mini_Uttappam.jpg`,
+    upma: `${W}8/86/A_photo_of_Upma.jpg/960px-A_photo_of_Upma.jpg`,
+    filterCoffee: `${W}5/51/Filter_kaapi.JPG/960px-Filter_kaapi.JPG`,
+    pizza: `${W}9/91/Pizza-3007395.jpg/960px-Pizza-3007395.jpg`,
+    margherita: `${W}5/57/Neapolitan_pizza_at_Trappica_%2848701940197%29.jpg/960px-Neapolitan_pizza_at_Trappica_%2848701940197%29.jpg`,
+    garlicBread: `${W}5/59/Garlicbread.jpg/960px-Garlicbread.jpg`,
+    fries: `${U}8/83/French_Fries.JPG`,
+    nuggets: `${U}6/64/Chicken_Nuggets.jpg`,
+    pasta: `${W}3/3f/%28Pasta%29_by_David_Adam_Kess_%28pic.2%29.jpg/960px-%28Pasta%29_by_David_Adam_Kess_%28pic.2%29.jpg`,
+    brownie: `${W}6/68/Chocolatebrownie.JPG/960px-Chocolatebrownie.JPG`,
+    juice: `${W}f/fd/Orange_juice_1.jpg/960px-Orange_juice_1.jpg`,
+    orangeJuice: `${W}0/05/Orangejuice.jpg/960px-Orangejuice.jpg`,
+    lassi: `${W}f/f1/Salt_lassi.jpg/960px-Salt_lassi.jpg`,
+    milkshake: `${W}6/68/Strawberry_milk_shake_%28cropped%29.jpg/960px-Strawberry_milk_shake_%28cropped%29.jpg`,
+    falooda: `${W}8/85/Faluda.JPG/960px-Faluda.JPG`,
+    fruitSalad: `${W}7/74/Fruktsallad_%28Fruit_salad%29.jpg/960px-Fruktsallad_%28Fruit_salad%29.jpg`,
+    biryaniCover: `${W}5/5a/%22Hyderabadi_Dum_Biryani%22.jpg/960px-%22Hyderabadi_Dum_Biryani%22.jpg`,
+    biryani: `${W}7/7c/Hyderabadi_Chicken_Biryani.jpg/960px-Hyderabadi_Chicken_Biryani.jpg`,
+    butterChicken: `${W}4/41/Butter_Chicken_%26_Butter_Naan_-_Home_-_Chandigarh_-_India_-_0006.jpg/960px-Butter_Chicken_%26_Butter_Naan_-_Home_-_Chandigarh_-_India_-_0006.jpg`,
+    paneerTikka: `${W}f/f2/Paneer_tikka.jpg/960px-Paneer_tikka.jpg`,
+    naan: `${W}4/4e/Annapurna_Naan.jpg/960px-Annapurna_Naan.jpg`,
+    dalMakhani: `${W}6/69/Punjabi_style_Dal_Makhani.jpg/960px-Punjabi_style_Dal_Makhani.jpg`,
+    gulabJamun: `${U}c/c1/Gulab-jamun-wallpaper-1.jpg`,
+    thali: `${U}4/49/Vegetarian_Curry.jpeg`,
+    momos: `${W}a/a1/Momo_nepal.jpg/960px-Momo_nepal.jpg`,
+    photocopier: `${W}e/ef/Fuji_Xerox_Document_Centre_505_and_Taiwan_Xerox_Walk-In_120D_at_ROC_National_Central_Library_20101211.jpg/960px-Fuji_Xerox_Document_Centre_505_and_Taiwan_Xerox_Walk-In_120D_at_ROC_National_Central_Library_20101211.jpg`,
+    printer: `${W}6/6f/Canon_PIXMA_TS207_Printer_picture.jpg/960px-Canon_PIXMA_TS207_Printer_picture.jpg`,
+};
+
+const item = (productName, price, isVeg, desc, productImg) => ({ productName, price, isVeg, desc, productImg });
+
+// Shops to create. `tag` builds the owner's login email (otp.unimart+test-<tag>@gmail.com).
+const SHOPS = [
+    {
+        tag: 'food-shop', owner: 'Ravi (Campus Canteen)', shopName: 'Campus Canteen', shopType: 'food', verified: true, image: photo.thali,
+        menu: [
+            item('Samosa (2 pcs)', 20, true, 'Crispy potato samosas with green and tamarind chutney', photo.samosa),
+            item('Vada Pav', 25, true, 'Mumbai-style spicy potato fritter in a soft pav', photo.vadaPav),
+            item('Pav Bhaji', 70, true, 'Buttery mashed vegetable curry with two toasted pavs', photo.pavBhaji),
+            item('Masala Chai', 15, true, 'Kadak chai with ginger and cardamom', photo.chai),
+            item('Chole Bhature', 90, true, 'Spicy chickpea curry with two fluffy bhature', photo.choleBhature),
+            item('Chicken Kathi Roll', 80, false, 'Grilled chicken, onions and mint chutney in a paratha', photo.kathiRoll),
+        ],
+    },
+    {
+        tag: 'south-cafe', owner: 'Lakshmi (Dosa Junction)', shopName: 'Dosa Junction', shopType: 'food', verified: true, image: photo.masalaDosa,
+        menu: [
+            item('Masala Dosa', 60, true, 'Crisp dosa with potato masala, sambar and chutney', photo.masalaDosa),
+            item('Idli Sambar (3 pcs)', 40, true, 'Steamed rice cakes with sambar and coconut chutney', photo.idli),
+            item('Medu Vada (2 pcs)', 40, true, 'Crunchy lentil doughnuts with sambar', photo.meduVada),
+            item('Onion Uttapam', 55, true, 'Thick rice pancake topped with onion and chilli', photo.uttapam),
+            item('Upma', 35, true, 'Semolina cooked with vegetables and curry leaves', photo.upma),
+            item('Filter Coffee', 20, true, 'Strong South Indian coffee with frothy milk', photo.filterCoffee),
+        ],
+    },
+    {
+        tag: 'pizza', owner: 'Arjun (Slice of Italy)', shopName: 'Slice of Italy', shopType: 'food', verified: true, image: photo.pizza,
+        menu: [
+            item('Margherita Pizza', 149, true, 'Tomato, mozzarella and fresh basil, 8 inch', photo.margherita),
+            item('Garlic Bread', 79, true, 'Toasted bread with garlic butter and herbs', photo.garlicBread),
+            item('French Fries', 69, true, 'Salted crispy fries with ketchup', photo.fries),
+            item('Chicken Nuggets (6 pcs)', 119, false, 'Golden fried nuggets with a dip', photo.nuggets),
+            item('White Sauce Pasta', 129, true, 'Penne in creamy cheese sauce with vegetables', photo.pasta),
+            item('Chocolate Brownie', 59, true, 'Warm fudgy brownie', photo.brownie),
+        ],
+    },
+    {
+        tag: 'juice-bar', owner: 'Meera (Juice Junction)', shopName: 'Juice Junction', shopType: 'food', verified: true, image: photo.juice,
+        menu: [
+            item('Fresh Orange Juice', 50, true, 'Freshly squeezed, no added sugar, 300 ml', photo.orangeJuice),
+            item('Sweet Lassi', 40, true, 'Thick chilled yoghurt drink', photo.lassi),
+            item('Strawberry Milkshake', 70, true, 'Strawberries, milk and ice cream', photo.milkshake),
+            item('Royal Falooda', 90, true, 'Rose syrup, vermicelli, basil seeds and ice cream', photo.falooda),
+            item('Fruit Salad Bowl', 60, true, 'Seasonal cut fruits', photo.fruitSalad),
+        ],
+    },
+    {
+        tag: 'biryani', owner: 'Imran (Biryani House)', shopName: 'Biryani House', shopType: 'food', verified: true, image: photo.biryaniCover,
+        menu: [
+            item('Chicken Dum Biryani', 160, false, 'Hyderabadi biryani with raita and salan', photo.biryani),
+            item('Butter Chicken', 180, false, 'Creamy tomato gravy, serves one', photo.butterChicken),
+            item('Paneer Tikka', 150, true, 'Tandoor-grilled paneer with mint chutney', photo.paneerTikka),
+            item('Dal Makhani', 120, true, 'Slow-cooked black lentils with butter', photo.dalMakhani),
+            item('Butter Naan', 30, true, 'Soft tandoori naan with butter', photo.naan),
+            item('Gulab Jamun (2 pcs)', 40, true, 'Warm milk dumplings in sugar syrup', photo.gulabJamun),
+        ],
+    },
+    {
+        tag: 'pending-shop', owner: 'Tenzin (Momo Mania)', shopName: 'Momo Mania', shopType: 'food', verified: false, image: photo.momos,
+        menu: [
+            item('Veg Steamed Momos (8 pcs)', 60, true, 'With spicy red chutney', photo.momos),
+            item('Chicken Steamed Momos (8 pcs)', 80, false, 'With spicy red chutney', photo.momos),
+        ],
+    },
+    { tag: 'print-shop', owner: 'Suresh (Quick Print)', shopName: 'Quick Print & Xerox', shopType: 'print', verified: true, image: photo.photocopier, menu: [] },
+    { tag: 'print-2', owner: 'Neha (Copy Corner)', shopName: 'Copy Corner', shopType: 'print', verified: true, image: photo.printer, menu: [] },
+];
+
 const seed = async () => {
     const password = `Test@${crypto.randomBytes(3).toString('hex')}`;
     const hash = await bcrypt.hash(password, 10);
-    const base = { password: hash, isEmailVerified: true, account: 'Active', address: 'Test Hostel, Room 101' };
-
+    const base = { password: hash, isEmailVerified: true, account: 'Active', address: 'Boys Hostel 3, Room 214' };
     const make = (fields) => new User({ ...base, ...fields }).save();
 
-    const studentA = await make({ name: 'Test Student A', email: email('student-a'), sid: 90000001, phone: 9000000001, role: 'Student', coins: 500 });
-    const studentB = await make({ name: 'Test Student B', email: email('student-b'), sid: 90000002, phone: 9000000002, role: 'Student', coins: 500, agreesToDeliver: true });
-    const foodOwner = await make({ name: 'Test Canteen Owner', email: email('food-shop'), phone: 9000000003, role: 'Shopkeeper', coins: 0 });
-    const printOwner = await make({ name: 'Test Print Owner', email: email('print-shop'), phone: 9000000004, role: 'Shopkeeper', coins: 0 });
-    const pendingOwner = await make({ name: 'Test Pending Owner', email: email('pending-shop'), phone: 9000000005, role: 'Shopkeeper', coins: 0 });
-    const admin = await make({ name: 'Test Admin', email: email('admin'), phone: 9000000006, role: 'Admin', coins: 1000 });
+    const studentA = await make({ name: 'Aarav Sharma', email: email('student-a'), sid: 90000001, phone: 9000000001, role: 'Student', coins: 500 });
+    const studentB = await make({ name: 'Diya Patel', email: email('student-b'), sid: 90000002, phone: 9000000002, role: 'Student', coins: 500, agreesToDeliver: true, address: 'Girls Hostel 1, Room 105' });
+    const studentC = await make({ name: 'Kabir Singh', email: email('student-c'), sid: 90000003, phone: 9000000007, role: 'Student', coins: 20 });
+    const admin = await make({ name: 'UniMart Admin (test)', email: email('admin'), phone: 9000000006, role: 'Admin', coins: 1000 });
 
-    // A and B are already friends (for "friends only" delivery requests)
-    studentA.friendList.push({ id: studentB._id, status: 'Approved' });
+    // A and B are friends (for "friends only" delivery requests); C has sent A a request
+    studentA.friendList.push({ id: studentB._id, status: 'Approved' }, { id: studentC._id, status: 'Received' });
     studentB.friendList.push({ id: studentA._id, status: 'Approved' });
-    await studentA.save();
-    await studentB.save();
+    studentC.friendList.push({ id: studentA._id, status: 'Sent' });
+    await Promise.all([studentA.save(), studentB.save(), studentC.save()]);
 
-    const makeShop = async (owner, shopName, shopType, verified) => {
-        const shop = await new Shop({ shopName, shopType, verified, owner: owner._id, shopImage: img(shopName) }).save();
+    const shopRows = [];
+    let phone = 9000000100;
+    for (const def of SHOPS) {
+        const owner = await make({ name: def.owner, email: email(def.tag), phone: phone++, role: 'Shopkeeper', coins: 0, address: 'Campus Market' });
+        const shop = await new Shop({ shopName: def.shopName, shopType: def.shopType, verified: def.verified, owner: owner._id, shopImage: def.image }).save();
+        for (const m of def.menu) {
+            const p = await new Product({ ...m, shopkeeperId: owner._id }).save();
+            shop.menu.push(p._id);
+        }
+        await shop.save();
         owner.shopId = shop._id;
-        owner.shopType = shopType;
-        owner.isShopVerified = verified;
+        owner.shopType = def.shopType;
+        owner.isShopVerified = def.verified;
         await owner.save();
-        return shop;
-    };
-
-    const canteen = await makeShop(foodOwner, 'Test Canteen', 'food', true);
-    await makeShop(printOwner, 'Test Print Shop', 'print', true);
-    await makeShop(pendingOwner, 'Test Pending Cafe', 'food', false); // for the admin to verify
-
-    const menu = [
-        { productName: 'Test Samosa', desc: 'Two crispy samosas with chutney', price: 20, isVeg: true },
-        { productName: 'Test Veg Burger', desc: 'Aloo tikki burger', price: 50, isVeg: true },
-        { productName: 'Test Chicken Roll', desc: 'Spicy chicken roll', price: 80, isVeg: false },
-        { productName: 'Test Cold Coffee', desc: 'Chilled coffee, 300 ml', price: 40, isVeg: true },
-    ];
-    for (const m of menu) {
-        const p = await new Product({ ...m, shopkeeperId: foodOwner._id, productImg: img(m.productName.replace('Test ', '')) }).save();
-        canteen.menu.push(p._id);
+        const what = def.shopType === 'print' ? 'print shop' : `${def.menu.length} menu items`;
+        shopRows.push([`Shop: ${def.shopName}`, owner, `${what}${def.verified ? '' : ', **waiting for admin approval**'}`]);
     }
-    await canteen.save();
 
     return { password, accounts: [
-        ['Student A (orders food)', studentA, 'SID 90000001, 500 coins, friends with B'],
-        ['Student B (delivers)', studentB, 'SID 90000002, 500 coins, Earn Coins ON'],
-        ['Food shopkeeper', foodOwner, 'Shop "Test Canteen" (verified, 4 items)'],
-        ['Print shopkeeper', printOwner, 'Shop "Test Print Shop" (verified)'],
-        ['Pending shopkeeper', pendingOwner, 'Shop "Test Pending Cafe" (waits for admin)'],
-        ['Admin', admin, '1000 coins to transfer'],
+        ['Student A: Aarav', studentA, 'SID 90000001, 500 coins, friends with Diya, has a friend request from Kabir'],
+        ['Student B: Diya (delivers)', studentB, 'SID 90000002, 500 coins, Earn Coins ON'],
+        ['Student C: Kabir (low balance)', studentC, 'SID 90000003, only 20 coins (test "not enough coins")'],
+        ['Admin', admin, '1000 coins to transfer, approves shops'],
+        ...shopRows,
     ] };
 };
 

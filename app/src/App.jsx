@@ -1,5 +1,7 @@
 import React, { useEffect, useState, useContext } from 'react'
-import { Route, Routes, useNavigate } from 'react-router-dom';
+import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import BottomNav from './components/General/BottomNav.jsx';
+import { Toaster } from './components/UI/toast.jsx';
 import Login from "./pages/Login.jsx";
 import Register from "./pages/Register.jsx";
 import HomePage from "./pages/HomePage.jsx";
@@ -37,7 +39,8 @@ const App = () => {
   }, [user?._id, socket]);
 
   useEffect(() => {
-    const goToLiveRequest = () => navigate("/liverequest");
+    // Carry the request data into the page; it mounts after the event has already fired
+    const goToLiveRequest = (info) => navigate("/liverequest", { state: { request: info } });
     const updateUser = (data) => data && setUser(data);
     const userEvents = ["friendRequestReceived", "friendDeleted", "friendRequestApproved", "transaction-event-trigger"];
 
@@ -50,8 +53,26 @@ const App = () => {
       userEvents.forEach((ev) => socket.off(ev, updateUser));
     };
   }, [socket, navigate, setUser]);
+
+  // Where the navigation shows:
+  //  - phone bottom bar: only on the main tab pages (other pages have their own bottom bars)
+  //  - laptop sidebar: on every logged-in page except full-screen flows
+  const { pathname } = useLocation();
+  const TAB_PAGES = ['/', '/wallet', '/order', '/userpage', '/editmenu', '/admininsights', '/pdf', '/pdfpage'];
+  const FULL_SCREEN = ['/login', '/register', '/verifymail', '/liverequest', '/cart/order', '/shopdetails'];
+  const loggedIn = Boolean(user?._id && user?.isEmailVerified && localStorage.getItem('token'));
+  const showSidebar = loggedIn && !FULL_SCREEN.includes(pathname);
+  const showBottomBar = loggedIn && TAB_PAGES.includes(pathname);
+
   return (
-    <div className='rounded-xl w-[390px] flex flex-col '>
+    <div className={`min-h-screen w-full ${showSidebar ? 'lg:pl-64' : ''}`}>
+      <Toaster />
+      {showSidebar && (
+        <div className={showBottomBar ? '' : 'hidden lg:block'}>
+          <BottomNav />
+        </div>
+      )}
+      <main className={showSidebar ? 'mx-auto w-full lg:max-w-6xl' : 'w-full'}>
       <Routes>
         <Route path="/" element={
           <UserProtectRoute>
@@ -194,6 +215,7 @@ const App = () => {
           <OTPPage />
         } />
       </Routes>
+      </main>
     </div>
   )
 }

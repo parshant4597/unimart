@@ -3,6 +3,8 @@ import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { UserDataContext } from '../context/UserContext';
 import otpImage from '../Images/HomePage/otpImage.png';
+import AuthLayout from '../components/General/AuthLayout';
+import Loading from '../components/General/Loading';
 
 const OTP_LENGTH = 6;
 const RESEND_SECONDS = 60;
@@ -120,58 +122,61 @@ const OTPPage = () => {
     };
 
     return (
-        <div className="flex flex-col items-center w-full justify-center min-h-screen bg-white">
-            <img src={otpImage} alt="Enter OTP" className="w-64" />
-            <div className="w-full max-w-sm p-6 rounded-md">
-                <h2 className="text-2xl font-semibold text-center mb-2">Verify your Email</h2>
-                <p className="text-center text-gray-600 mb-1">Enter the 6-digit OTP sent to</p>
-                <p className="font-semibold italic text-center mb-6 break-all">{userEmail}</p>
-
-                <div className="flex justify-between mb-4" onPaste={handlePaste}>
-                    {otp.map((digit, index) => (
-                        <input
-                            key={index}
-                            type="text"
-                            inputMode="numeric"
-                            autoComplete="one-time-code"
-                            value={digit}
-                            onChange={(e) => handleChange(e, index)}
-                            onKeyDown={(e) => handleKeyDown(e, index)}
-                            maxLength={OTP_LENGTH}
-                            ref={(el) => (otpRefs.current[index] = el)}
-                            className="w-12 h-12 text-center text-2xl border-2 border-gray-300 rounded-md focus:outline-none focus:border-[#FF4539]"
-                        />
-                    ))}
-                </div>
-
-                {alert.text && (
-                    <p className={`text-center mb-3 ${alert.ok ? 'text-green-600' : 'text-red-500'}`}>{alert.text}</p>
-                )}
-
-                <button
-                    onClick={handleSubmit}
-                    disabled={!isComplete || submitting}
-                    className={`w-full py-2 text-white font-semibold rounded-full ${!isComplete || submitting ? 'bg-gray-400 cursor-not-allowed' : 'bg-[#FF4539] active:scale-95'}`}
-                >
-                    {submitting ? 'Verifying...' : 'Verify'}
-                </button>
-
-                <p className="text-center mt-4 text-gray-600">
-                    Didn't get the code?{' '}
-                    {timer > 0 ? (
-                        <span>Resend in {timer}s</span>
-                    ) : (
-                        <button onClick={handleResend} disabled={resending} className="text-[#FF4539] font-bold">
-                            {resending ? 'Sending...' : 'Resend OTP'}
-                        </button>
-                    )}
-                </p>
-                <p className="text-center mt-2 text-sm text-gray-500">
-                    Wrong email?{' '}
-                    <button onClick={handleLogout} className="text-[#FF4539] font-semibold">Log out</button>
-                </p>
+        <AuthLayout>
+            <div className="text-center lg:text-left">
+                <img src={otpImage} alt="" className="w-40 mx-auto lg:mx-0 mb-4" />
+                <h1 className="text-2xl lg:text-3xl font-bold">Check your email</h1>
+                <p className="text-gray-500 mt-2">We sent a 6-digit code to</p>
+                <p className="font-semibold text-gray-900 break-all mb-8">{userEmail}</p>
             </div>
-        </div>
+
+            <div className="flex justify-between gap-2 mb-5" onPaste={handlePaste}>
+                {otp.map((digit, index) => (
+                    <input
+                        key={index}
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        aria-label={`Digit ${index + 1}`}
+                        value={digit}
+                        onChange={(e) => handleChange(e, index)}
+                        onKeyDown={(e) => handleKeyDown(e, index)}
+                        maxLength={OTP_LENGTH}
+                        ref={(el) => (otpRefs.current[index] = el)}
+                        className={`w-12 h-14 sm:w-14 sm:h-16 text-center text-2xl font-semibold rounded-xl border-2 outline-none transition-all
+                            focus:border-brand focus:ring-4 focus:ring-brand/10
+                            ${digit ? 'border-brand/60 bg-brand-light/40 animate-pop' : 'border-gray-200 bg-white'}
+                            ${alert.text && !alert.ok ? 'border-red-300' : ''}`}
+                    />
+                ))}
+            </div>
+
+            {alert.text && (
+                <p role="status" className={`text-sm mb-4 px-4 py-3 rounded-xl animate-slide-up ${alert.ok ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>{alert.text}</p>
+            )}
+
+            <button onClick={handleSubmit} disabled={!isComplete || submitting} className="btn-primary w-full text-lg">
+                {submitting ? <Loading size="sm" light /> : 'Verify email'}
+            </button>
+
+            <div className="text-center text-gray-600 mt-6">
+                Didn't get the code?{' '}
+                {timer > 0 ? (
+                    <span className="inline-flex items-center gap-2 text-gray-500">
+                        Resend in
+                        <span className="tabular-nums font-semibold text-gray-700">0:{String(timer).padStart(2, '0')}</span>
+                    </span>
+                ) : (
+                    <button onClick={handleResend} disabled={resending} className="text-brand font-semibold hover:underline">
+                        {resending ? 'Sending...' : 'Resend code'}
+                    </button>
+                )}
+            </div>
+            <p className="text-center mt-2 text-sm text-gray-500">
+                Wrong email?{' '}
+                <button onClick={handleLogout} className="text-brand font-semibold hover:underline">Log out</button>
+            </p>
+        </AuthLayout>
     );
 };
 

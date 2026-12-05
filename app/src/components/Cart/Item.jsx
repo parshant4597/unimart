@@ -1,16 +1,17 @@
 import React from 'react'
 
-const Item = ({RestaurantName, ItemName, ItemImg, ItemPrice, ItemQty}) => {
+const Item = ({ ItemName, ItemImg, ItemPrice, ItemQty, isVeg }) => {
   return (
-    <div className='w-full h-fit flex border-t border-b items-center justify-between px-2 gap-2'>
-      <span className='h-full flex gap-2 items-center'>
-      <img src={ItemImg} alt="" className='w-16 h-16' />
-      <div className='flex flex-col'>
-        <p className='font-semibold italic'>{ItemName}</p>
-        <p className='text-sm'>{RestaurantName}</p>
+    <div className='flex items-center gap-4 p-4'>
+      <img src={ItemImg} alt={ItemName} className='w-16 h-16 rounded-xl object-cover bg-gray-100 shrink-0' />
+      <div className='flex-1 min-w-0'>
+        <p className='font-semibold truncate flex items-center gap-2'>
+          <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${isVeg ? 'bg-green-600' : 'bg-red-700'}`} />
+          {ItemName}
+        </p>
+        <p className='text-sm text-gray-500'>₹{ItemPrice} × {ItemQty}</p>
       </div>
-      </span>
-      <div className='text-sm'>₹{ItemPrice} &times; {ItemQty}</div>
+      <p className='font-semibold tabular-nums'>₹{ItemPrice * ItemQty}</p>
     </div>
   )
 }

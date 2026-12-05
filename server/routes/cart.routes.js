@@ -1,6 +1,6 @@
 import express from 'express';
 import { auth, requireRole } from '../middlewares/auth.user.js';
-import { addToCart, cancelOrder, confirmOrder, findAOrder, getActiveOrdersByDeliveryPerson, getCart, getOrderHistory, markOrderForPickup, markOrderOutForDelivery, orderCart, processOrderDelivery, removeItemFromCart, sendRequest } from '../controllers/cart.controller.js';
+import { addToCart, cancelOrder, clearCart, confirmOrder, findAOrder, getActiveOrdersByDeliveryPerson, getCart, getOrderHistory, markOrderForPickup, markOrderOutForDelivery, orderCart, processOrderDelivery, removeItemFromCart, sendRequest } from '../controllers/cart.controller.js';
 import { postPrintOrder } from '../controllers/printer.controller.js';
 
 const router = express.Router();
@@ -11,6 +11,7 @@ const student = [...auth, requireRole('Student')];
 router.get('/getcart/:userId', ...auth, getCart);
 router.post('/add', ...student, addToCart);
 router.post('/remove', ...student, removeItemFromCart);
+router.post('/clear', ...student, clearCart);
 
 router.post('/order', ...student, orderCart);
 router.get('/order/history/:userId', ...auth, getOrderHistory);

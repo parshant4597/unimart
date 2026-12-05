@@ -1,78 +1,64 @@
 import React, { useContext, useEffect, useState } from 'react';
-import Loading from '../components/General/Loading';
 import loadingorder from '../assets/loadingorder.gif';
 import acceptedorder from '../assets/acceptedorder.gif';
 import { useNavigate } from 'react-router-dom';
 import { SocketContext } from '../context/SocketContext';
 
+const WAIT_SECONDS = 35; // how long to wait for a delivery person before moving on
+
 const OrderConfirmScreen = () => {
-    const [timer, setTimer] = useState(20);
-    const [startTimer, setStartTimer] = useState(false);
+    const [left, setLeft] = useState(WAIT_SECONDS);
     const [accepted, setAccepted] = useState(false);
     const navigate = useNavigate();
     const { socket } = useContext(SocketContext);
 
     useEffect(() => {
-        // Listen for socket event "ride-confirmed"
-        socket.on("order-accepted", () => {
+        const onAccepted = () => {
             setAccepted(true);
-            setTimeout(() => {
-                navigate('/order');
-            }, 3500)
-        });
-
-        // Cleanup the socket listener when component unmounts
-        return () => {
-            socket.off("order-accepted");
+            setTimeout(() => navigate('/order'), 3000);
         };
+        socket.on("order-accepted", onAccepted);
+        return () => socket.off("order-accepted", onAccepted);
     }, [navigate, socket]);
 
     useEffect(() => {
-        // Start the timer after 15 seconds
-        const timerStartTimeout = setTimeout(() => {
-            setStartTimer(true);
-        }, 15000);
+        if (accepted) return;
+        if (left <= 0) { navigate('/order'); return; }
+        const id = setTimeout(() => setLeft((s) => s - 1), 1000);
+        return () => clearTimeout(id);
+    }, [left, accepted, navigate]);
 
-        // If timer is started, countdown every second
-        const countdownTimeout = startTimer && setInterval(() => {
-            setTimer(prevTimer => {
-                if (prevTimer <= 1) {
-                    clearInterval(countdownTimeout);
-                    navigate('/'); // Redirect after the countdown ends
-                }
-                return prevTimer - 1;
-            });
-        }, 1000);
+    const pct = ((WAIT_SECONDS - left) / WAIT_SECONDS) * 100;
 
-        // Cleanup timeouts/intervals when component unmounts or timer changes
-        return () => {
-            clearTimeout(timerStartTimeout);
-            clearInterval(countdownTimeout);
-        };
-    }, [startTimer, navigate]);
+    if (accepted) {
+        return (
+            <div className='min-h-screen flex flex-col items-center justify-center px-6 bg-white animate-fade-in'>
+                <img src={acceptedorder} alt="" className='w-64' />
+                <h1 className='text-2xl font-bold mt-4'>Order confirmed! 🎉</h1>
+                <p className='text-gray-500 mt-1'>A delivery partner is on it. Taking you to your orders…</p>
+            </div>
+        );
+    }
 
     return (
-        <>
-            {!accepted && (
-                <div className='flex flex-col items-center justify-center h-screen px-10 bg-[#FFDF1D]'>
-                    <img src={loadingorder} alt="" />
-                    <h1 className='text-center text-lg font-semibold mb-8'>Please hold on while we confirm your Order!</h1>
-                    <Loading />
-                    {timer <= 19 && (
-                        <div>
-                            <h1 className='text-center italic mt-10'>Seems like no one is available to deliver your order at the moment. Try again later!</h1>
-                            <h1 className='text-center italic mt-4'>Redirecting you in {Math.max(timer, 0)} seconds</h1>
-                        </div>
-                    )}
+        <div className='min-h-screen flex flex-col items-center justify-center px-6 bg-[#FFDF1D]'>
+            <div className='w-full max-w-md text-center'>
+                <img src={loadingorder} alt="" className='mx-auto w-64' />
+                <h1 className='text-2xl font-bold mt-2'>Finding someone to deliver…</h1>
+                <p className='text-gray-800/80 mt-1'>We have pinged students who are delivering right now.</p>
+
+                <div className='mt-8 h-2 w-full rounded-full bg-black/10 overflow-hidden'>
+                    <div className='h-full bg-black/70 transition-all duration-1000 ease-linear' style={{ width: `${pct}%` }} />
                 </div>
-            )}
-            {accepted && (
-                <div className='flex flex-col items-center justify-center h-screen px-10 bg-[#fbfbfb]'>
-                <img src={acceptedorder} alt="" />
-                <h1 className='text-center text-lg font-semibold mb-8'>Your order is confirmed!!</h1>
+                <p className='text-sm mt-2 text-gray-800/70'>
+                    {left > WAIT_SECONDS - 15 ? 'Usually takes a few seconds' : `No one yet. Checking for ${left}s more…`}
+                </p>
+
+                <button onClick={() => navigate('/order')} className='mt-8 btn bg-black/80 hover:bg-black text-white'>
+                    Go to my orders
+                </button>
             </div>
-            )}
-        </>
+        </div>
     );
 };
 

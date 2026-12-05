@@ -47,9 +47,9 @@ if (!A.token || !D.token || !S.token || !P.token || !ADM.token) {
 }
 const [a, d, s, p] = [A.user._id, D.user._id, S.user._id, P.user._id];
 
-console.log('\n--- Food order: Student A orders, Student B delivers ---');
+console.log('\n--- Food order: Aarav orders, Diya delivers ---');
 const [, shops] = await call('GET', '/shops/get-shops', A.token);
-const canteen = shops.shops.find((x) => x.shopName === 'Test Canteen');
+const canteen = shops.shops.find((x) => x.shopName === 'Campus Canteen');
 const [, menu] = await call('GET', `/products/${canteen._id}`, A.token);
 step('add Samosa to cart', await call('POST', '/cart/add', A.token, { userId: a, productId: menu.products[0]._id }));
 step('add Cold Coffee to cart', await call('POST', '/cart/add', A.token, { userId: a, productId: menu.products[3]._id }));
@@ -67,9 +67,9 @@ step('delivery person cannot see the OTP', [JSON.stringify(deliveries).includes(
 step('wrong OTP is rejected', await call('POST', '/cart/order/markDelivered', D.token, { orderId, deliveryPersonId: d, otp: '0000' }), true);
 step('right OTP completes the delivery', await call('POST', '/cart/order/markDelivered', D.token, { orderId, deliveryPersonId: d, otp: myOrder?.otp }));
 
-console.log('\n--- Print order: Student A prints at Test Print Shop ---');
+console.log('\n--- Print order: Aarav prints at Quick Print & Xerox ---');
 const [, printers] = await call('GET', '/shops/get-printers', A.token);
-const printShop = printers.printers.find((x) => x.shopName === 'Test Print Shop');
+const printShop = printers.printers.find((x) => x.shopName === 'Quick Print & Xerox');
 const pr = step('send print request', await call('POST', '/cart/print/request', A.token, {
     userId: a, vendorId: printShop?._id, fileLink: 'https://example.com/test.pdf', comments: '2 copies, black and white',
 }));
@@ -81,7 +81,7 @@ step('Student A marks it picked up', await call('POST', '/shops/mark-as-picked',
 
 console.log('\n--- Admin ---');
 const [, pending] = await call('GET', '/shops/get-unverified', ADM.token);
-const pendingShop = pending.shops?.find((x) => x.shopName === 'Test Pending Cafe');
+const pendingShop = pending.shops?.find((x) => x.shopName === 'Momo Mania');
 step('admin sees the pending shop', [pendingShop ? 200 : 404, {}]);
 step('admin approves the pending shop', await call('POST', '/users/verify-shop', ADM.token, { shopId: pendingShop?._id }));
 step('admin sends 50 coins to Student B', await call('POST', '/users/transfer-points', ADM.token, {

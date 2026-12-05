@@ -1,13 +1,11 @@
 import React from 'react';
-import { MdError } from "react-icons/md";
+import { MdErrorOutline } from "react-icons/md";
 
-const ErrorPop = ({text}) => {
-    return (
-        <div className="text-wrap gap-1 flex px-3 justify-center items-center bg-red-100 w-fit py-2 rounded-full mt-3 text-red-600">
-            <MdError size={30} />
-            {text}
-        </div>
-    )
-}
+const ErrorPop = ({ text }) => (
+    <div role="alert" className="animate-slide-up flex items-start gap-2 w-full bg-red-50 border border-red-100 text-red-700 text-sm px-4 py-3 rounded-xl mt-2">
+        <MdErrorOutline className="text-lg shrink-0 mt-px" />
+        <span>{text}</span>
+    </div>
+);
 
 export default ErrorPop
