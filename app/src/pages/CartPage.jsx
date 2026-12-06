@@ -40,11 +40,11 @@ const CartPage = () => {
         comments,
       });
       // Ask for a delivery person once (it used to be sent twice)
-      await axios.post(`${import.meta.env.VITE_CART_BASE_URL}/order/request`, {
+      const sent = await axios.post(`${import.meta.env.VITE_CART_BASE_URL}/order/request`, {
         orderId: placed?.data?.order?._id,
         sendToFriends,
       });
-      navigate('/cart/order');
+      navigate('/cart/order', { state: { notified: sent?.data?.notified } });
     } catch (error) {
       setErrorText(error.response?.data?.message || "An error occurred while processing your order.");
     } finally {

@@ -5,7 +5,7 @@ import Order from '../models/order.model.js';
 import bcrypt from 'bcryptjs';
 import Transaction from '../models/transaction.model.js';
 import { sendMessageToUser } from '../src/socket.js';
-import { log } from 'console';
+import { isValidPoint } from '../utils/geo.js';
 
 export const registerUser = async (req, res) => {
     try {
@@ -474,6 +474,18 @@ export const deleteFriend = async (req, res) => {
         // console.error(error);
 
 
+        res.status(500).json({ message: "Internal Server Error" });
+    }
+};
+
+// A delivering student shares where they are (the app does this while "Earn coins" is on)
+export const updateDeliveryLocation = async (req, res) => {
+    try {
+        const lat = Number(req.body.lat), lng = Number(req.body.lng);
+        if (!isValidPoint(lat, lng)) return res.status(400).json({ message: "Send a valid latitude and longitude." });
+        await User.findByIdAndUpdate(req.user._id, { deliveryLocation: { lat, lng, updatedAt: new Date() } });
+        return res.status(200).json({ message: "Location updated." });
+    } catch (error) {
         res.status(500).json({ message: "Internal Server Error" });
     }
 };

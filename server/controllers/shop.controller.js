@@ -2,6 +2,7 @@ import { PERSON, FRIEND, SHOP_OWNER, SHOP_CARD, PRODUCT_LINE, PRODUCT_CARD, SHOP
 import Shop from "../models/shop.model.js";
 import User from "../models/user.model.js";
 import Order from "../models/order.model.js";
+import { isValidPoint } from '../utils/geo.js';
 import Transaction  from "../models/transaction.model.js";
 
 export const getAllShops = async (req, res) => {
@@ -23,7 +24,7 @@ export const getAllShops = async (req, res) => {
 
 export const createShop = async (req, res) => {
     try {
-        const { shopName, shopType, shopImage, owner } = req.body;
+        const { shopName, shopType, shopImage, owner, lat, lng } = req.body;
 
         // console.log("SHOP: ", shopType);
 
@@ -44,6 +45,7 @@ export const createShop = async (req, res) => {
 
         // Create shop
         const newShop = new Shop({ shopImage, shopName, owner, shopType });
+        if (isValidPoint(Number(lat), Number(lng))) newShop.location = { lat: Number(lat), lng: Number(lng) };
         await newShop.save();
 
         // Update user
@@ -252,3 +254,26 @@ export const cancelPrintOrder = async (req, res) => {
         if (!res.headersSent) res.status(500).json({ message: "Internal Server Error" });
     }
 }
+
+// The shopkeeper sets (or reads) where their shop is; delivery requests go to students within 250 m of it
+export const setShopLocation = async (req, res) => {
+    try {
+        const lat = Number(req.body.lat), lng = Number(req.body.lng);
+        if (!isValidPoint(lat, lng)) return res.status(400).json({ message: "Send a valid latitude and longitude." });
+        const shop = await Shop.findOneAndUpdate({ owner: req.user._id }, { location: { lat, lng } }, { new: true }).select('location');
+        if (!shop) return res.status(404).json({ message: "You do not have a shop yet." });
+        return res.status(200).json({ message: "Shop location saved.", location: shop.location });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: "Internal Server Error" });
+    }
+};
+
+export const getShopLocation = async (req, res) => {
+    try {
+        const shop = await Shop.findOne({ owner: req.user._id }).select('location');
+        return res.status(200).json({ location: shop?.location?.lat != null ? shop.location : null });
+    } catch (error) {
+        res.status(500).json({ message: "Internal Server Error" });
+    }
+};

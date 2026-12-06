@@ -6,6 +6,7 @@ import { MdVerified, MdHourglassTop } from "react-icons/md";
 import axios from 'axios';
 import FriendCard from "../components/UserPage/FriendCard";
 import ErrorPop from "../components/General/ErrorPop"
+import ShopLocationCard from "../components/General/ShopLocationCard";
 import EmptyState from "../components/UI/EmptyState";
 import { toast } from "../components/UI/toast";
 import { UserDataContext } from '../context/UserContext'
@@ -85,7 +86,8 @@ function UserPage() {
       const on = res.data.user?.agreesToDeliver;
       setAccepting(on);
       setUser((prev) => ({ ...prev, agreesToDeliver: on })); // keep populated friend list
-      toast.success(on ? "You'll get live delivery requests now" : 'Delivery requests turned off');
+      toast.success(on ? "You'll get delivery requests from shops within 250 m of you" : 'Delivery requests turned off');
+      if (on && !navigator.geolocation) toast.error('This browser cannot share location, so you will not get nearby requests.');
     } catch {
       toast.error('Could not update. Try again.');
     }
@@ -153,13 +155,15 @@ function UserPage() {
               {isStudent && <Detail icon={FiMapPin} label="Address" value={user?.address} />}
             </div>
 
+            {user?.role === "Shopkeeper" && <ShopLocationCard />}
+
             {isStudent && (
               <button onClick={acceptOrders} className={`mt-4 w-full flex items-center justify-between gap-3 p-3 rounded-xl border-2 transition-colors ${accepting ? 'border-green-500 bg-green-50' : 'border-gray-200 hover:border-gray-300'}`}>
                 <span className="flex items-center gap-3 text-left">
                   <BiCoin size={24} className={accepting ? 'text-green-600' : 'text-gray-400'} />
                   <span>
                     <span className="block font-semibold">Earn coins</span>
-                    <span className="text-xs text-gray-500">Deliver orders for other students</span>
+                    <span className="text-xs text-gray-500">Get requests from shops within 250 m of you</span>
                   </span>
                 </span>
                 <span className={`relative shrink-0 w-11 h-6 rounded-full transition-colors ${accepting ? 'bg-green-500' : 'bg-gray-300'}`}>

@@ -1,3 +1,4 @@
+import useDeliveryLocation from './hooks/useDeliveryLocation';
 import React, { useEffect, useState, useContext } from 'react'
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import BottomNav from './components/General/BottomNav.jsx';
@@ -27,6 +28,7 @@ import OtpProtect from './pages/OtpProtect.jsx';
 
 const App = () => {
   const { user, setUser } = useContext(UserDataContext);
+  useDeliveryLocation(user?.role === 'Student' && Boolean(user?.agreesToDeliver));
   const navigate = useNavigate();
   const { socket } = useContext(SocketContext);
 

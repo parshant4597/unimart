@@ -1,7 +1,7 @@
 import React, { useContext, useEffect, useState } from 'react';
 import loadingorder from '../assets/loadingorder.gif';
 import acceptedorder from '../assets/acceptedorder.gif';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { SocketContext } from '../context/SocketContext';
 
 const WAIT_SECONDS = 35; // how long to wait for a delivery person before moving on
@@ -10,6 +10,7 @@ const OrderConfirmScreen = () => {
     const [left, setLeft] = useState(WAIT_SECONDS);
     const [accepted, setAccepted] = useState(false);
     const navigate = useNavigate();
+    const notified = useLocation().state?.notified; // how many nearby delivery partners were pinged
     const { socket } = useContext(SocketContext);
 
     useEffect(() => {

@@ -1,6 +1,6 @@
 import express from 'express';
 import { auth, requireRole } from '../middlewares/auth.user.js';
-import { cancelPrintOrder, createShop, getAllShops, getPrinters, getPrintOrders, getUnverifiedShops, markPrintAsPickedUp, markPrintForPickup } from '../controllers/shop.controller.js';
+import { cancelPrintOrder, createShop, getAllShops, getShopLocation, getPrinters, getPrintOrders, getUnverifiedShops, markPrintAsPickedUp, markPrintForPickup, setShopLocation } from '../controllers/shop.controller.js';
 
 const router = express.Router();
 const shopkeeper = [...auth, requireRole('Shopkeeper')];
@@ -8,6 +8,8 @@ const shopkeeper = [...auth, requireRole('Shopkeeper')];
 router.get('/get-shops', ...auth, getAllShops);
 router.get('/get-unverified', ...auth, requireRole('Admin'), getUnverifiedShops);
 router.post('/create-shop', ...shopkeeper, createShop);
+router.post('/location', ...shopkeeper, setShopLocation);
+router.get('/location', ...shopkeeper, getShopLocation);
 
 // Print
 router.get('/get-printers', ...auth, getPrinters);
