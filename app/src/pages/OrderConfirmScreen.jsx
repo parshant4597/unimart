@@ -1,8 +1,10 @@
-import React, { useContext, useEffect, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
+import axios from 'axios';
 import loadingorder from '../assets/loadingorder.gif';
 import acceptedorder from '../assets/acceptedorder.gif';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { SocketContext } from '../context/SocketContext';
+import { UserDataContext } from '../context/UserContext';
 
 const WAIT_SECONDS = 35; // how long to wait for a delivery person before moving on
 
@@ -10,17 +12,43 @@ const OrderConfirmScreen = () => {
     const [left, setLeft] = useState(WAIT_SECONDS);
     const [accepted, setAccepted] = useState(false);
     const navigate = useNavigate();
-    const notified = useLocation().state?.notified; // how many nearby delivery partners were pinged
+    const { notified, orderId } = useLocation().state || {}; // how many partners were pinged, and which order
     const { socket } = useContext(SocketContext);
+    const { user } = useContext(UserDataContext);
+    const done = useRef(false);
 
+    // Move on as soon as the order is taken. The live event can be missed (reconnect, tab asleep),
+    // so the order is also checked every 3 seconds.
     useEffect(() => {
         const onAccepted = () => {
+            if (done.current) return;
+            done.current = true;
             setAccepted(true);
-            setTimeout(() => navigate('/order'), 3000);
+            setTimeout(() => navigate('/order'), 2500);
         };
+        const check = async () => {
+            if (done.current || !user?._id) return;
+            try {
+                const { data } = await axios.get(`${import.meta.env.VITE_CART_BASE_URL}/order/${user._id}`);
+                const list = data?.order || [];
+                const mine = orderId ? list.find((o) => o._id === orderId) : null;
+                if (mine && mine.orderStatus !== 'Pending') {
+                    if (mine.orderStatus === 'Cancelled') { done.current = true; navigate('/order'); }
+                    else onAccepted();
+                }
+            } catch { /* try again on the next tick */ }
+        };
+        const onUpdated = (info) => { if (!orderId || info?.orderId === orderId) check(); };
         socket.on("order-accepted", onAccepted);
-        return () => socket.off("order-accepted", onAccepted);
-    }, [navigate, socket]);
+        socket.on("order-updated", onUpdated);
+        check();
+        const timer = setInterval(check, 3000);
+        return () => {
+            socket.off("order-accepted", onAccepted);
+            socket.off("order-updated", onUpdated);
+            clearInterval(timer);
+        };
+    }, [navigate, socket, orderId, user?._id]);
 
     useEffect(() => {
         if (accepted) return;

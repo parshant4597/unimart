@@ -103,12 +103,6 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: false,
   },
-  // Last place a delivering student shared (refreshed by the app while "Earn coins" is on)
-  deliveryLocation: {
-    lat: Number,
-    lng: Number,
-    updatedAt: Date,
-  },
   friendList: [{
     id: {
       type: mongoose.Schema.Types.ObjectId,
@@ -156,7 +150,6 @@ userSchema.set('toJSON', {
     delete ret.otpExpires;
     delete ret.otpAttempts;
     delete ret.otpLastSent;
-    delete ret.deliveryLocation; // private
     delete ret.socketId;      // internal: used only by the server to push live events
     delete ret.orderHistory;  // not used by the app; orders are fetched from /cart/order/history
     delete ret.__v;

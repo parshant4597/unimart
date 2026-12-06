@@ -60,16 +60,8 @@ const placed = step('place order', await call('POST', '/cart/order', A.token, { 
 const orderId = (placed.order || placed.newOrder)?._id;
 const orderTotal = placed.order?.orderTotal;
 step('coins are taken when the order is placed', [200, {}], (await coinsOf()) === coinsStart - orderTotal);
-// 250 m rule: the shop is pinned, Student B must be opted in AND close to it
-const SHOP = { lat: 28.6139, lng: 77.2090 };
-step('canteen pins its location', await call('POST', '/shops/location', S.token, SHOP));
-const req1 = (loc) => call('POST', '/cart/order/request', A.token, { orderId, sendToFriends: true });
-step('Student B shares a spot 1 km away', await call('POST', '/users/location', D.token, { lat: SHOP.lat + 0.009, lng: SHOP.lng }));
-const far = await req1();
-step('far away: nobody is notified', [far[0], far[1]], far[0] === 200 && far[1].notified === 0);
-step('Student B moves 110 m from the shop', await call('POST', '/users/location', D.token, { lat: SHOP.lat + 0.001, lng: SHOP.lng }));
-const near = await req1();
-step('nearby: Student B is notified', [near[0], near[1]], near[0] === 200 && near[1].notified === 1);
+const sent = await call('POST', '/cart/order/request', A.token, { orderId, sendToFriends: true });
+step('request reaches Student B (any distance)', [sent[0], sent[1]], sent[0] === 200 && sent[1].notified === 1);
 step('Student B accepts the delivery', await call('POST', '/cart/order/confirm', D.token, { orderId, userId: d }));
 step('canteen marks it ready for pickup', await call('POST', '/cart/order/markForPickup', S.token, { orderId, shopkeeperId: s }));
 step('Student B marks it out for delivery', await call('POST', '/cart/order/markForDelivery', D.token, { orderId, deliveryPersonId: d }));
@@ -81,9 +73,6 @@ step('delivery person cannot see the OTP', [JSON.stringify(deliveries).includes(
 step('wrong OTP is rejected', await call('POST', '/cart/order/markDelivered', D.token, { orderId, deliveryPersonId: d, otp: '0000' }), true);
 step('right OTP completes the delivery', await call('POST', '/cart/order/markDelivered', D.token, { orderId, deliveryPersonId: d, otp: myOrder?.otp }));
 step('delivery does not charge a second time', [200, {}], (await coinsOf()) === coinsStart - orderTotal);
-
-// Take the fake test pin off again, or real partners far from it would never get requests
-step('canteen removes the test pin', await call('DELETE', '/shops/location', S.token));
 
 console.log('\n--- Cancel: customer gets the coins back ---');
 step('add Vada Pav to cart', await call('POST', '/cart/add', A.token, { userId: a, productId: menu.products[1]._id }));

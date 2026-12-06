@@ -83,12 +83,11 @@ npm run seed:test -- --clean    # remove all test data
 Test orders pay a small commission to the platform admin, which may be a real account.
 `seed:test` (and `--clean`) reverses those payments, so always run it after testing.
 
-## Delivery requests only reach people within 250 m
+## Who gets a delivery request
 
-A delivery request goes only to students who (1) turned **Earn coins** ON, (2) are not the customer, and (3) shared a location in the last minute that is within 250 m of the shop. If the shop has not pinned its location yet, every opted-in student gets it (so old shops keep working).
+A delivery request goes to every student who turned **Earn coins** ON, except the customer (or only to the customer's friends if "friends only" was picked). There is no distance rule.
 
-To try it on one laptop, use two browser windows (one incognito) so both share your real location:
-1. Log in as the food shopkeeper → Profile → **Pin shop here**.
-2. Log in as Student B → Profile → turn **Earn coins** ON and allow location.
-3. Student A orders from Campus Canteen. Student B gets the request.
-4. To see it NOT arrive, re-pin the shop somewhere else (or run `npm run test:flow`, which fakes a spot 1 km away and then 110 m away).
+To try it on one laptop, use two browser windows (one incognito):
+1. Log in as Student B in one window, open Profile and turn **Earn coins** ON.
+2. In the other window, log in as Student A and order from Campus Canteen.
+3. Student B gets the request straight away.

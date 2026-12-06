@@ -1,5 +1,5 @@
 import express from 'express';
-import { addFriend, deleteFriend, editProfile, getAllUsers, getOrdersForShop, getProfile, getTransactionHistory, loginUser, logoutUser, registerUser, sendFriendRequest, startAcceptingOrders, updateDeliveryLocation } from '../controllers/user.controller.js';
+import { addFriend, deleteFriend, editProfile, getAllUsers, getOrdersForShop, getProfile, getTransactionHistory, loginUser, logoutUser, registerUser, sendFriendRequest, startAcceptingOrders } from '../controllers/user.controller.js';
 import { auth, protectRoute, actAsSelf, requireRole } from '../middlewares/auth.user.js';
 import { transferCoins, verifyShop } from '../controllers/admin.controller.js';
 import { sendOtp, verifyOtp } from '../controllers/otp.controller.js';
@@ -20,7 +20,6 @@ router.get('/profile/:userId', protectRoute, actAsSelf, getProfile);
 router.post('/edit', ...auth, editProfile);
 router.get('/transactions/:userId', ...auth, getTransactionHistory);
 router.get('/orders/:userId', ...auth, requireRole('Shopkeeper'), getOrdersForShop);
-router.post('/location', ...auth, requireRole('Student'), updateDeliveryLocation);
 router.post('/accept-orders', ...auth, requireRole('Student'), startAcceptingOrders);
 router.get('/all', ...auth, getAllUsers);
 

@@ -1,4 +1,3 @@
-import { DELIVERY_RADIUS_M, LOCATION_MAX_AGE_MS, distanceMetres } from '../utils/geo.js';
 import { PERSON, FRIEND, SHOP_OWNER, SHOP_CARD, PRODUCT_LINE, PRODUCT_CARD, SHOP_WITH_OWNER } from '../utils/fields.js';
 import User from '../models/user.model.js';
 import Cart from '../models/cart.model.js';
@@ -342,7 +341,7 @@ export const sendRequest = async (req, res) => {
         const shops = await Promise.all(
             order.productDetails.map(async (product) => {
                 if (product.item.shopkeeperId) {
-                    return await Shop.findOne({ owner: product.item.shopkeeperId }).select('shopName location').lean();
+                    return await Shop.findOne({ owner: product.item.shopkeeperId }).select('shopName').lean();
                 }
                 return null;
             })
@@ -355,26 +354,15 @@ export const sendRequest = async (req, res) => {
         });
         const deliveryFee = Math.ceil(0.08 * totalFee);
 
-        // Who may get the request: students who chose to deliver, are not the customer,
-        // and (when the shop has a location) shared a fresh location within 250 m of it.
-        const shopPoint = shops.find((sh) => sh?.location?.lat != null)?.location;
+        // Who gets the request: every student who chose to deliver and is not the customer
+        // (only the customer's friends when "friends only" was picked).
         const candidates = sendToFriends
             ? populatedFriends.map((f) => f.populatedFriend?._id).filter(Boolean)
             : null;
         const query = { agreesToDeliver: true, role: 'Student', _id: { $ne: order.userId._id } };
         if (candidates) query._id = { $in: candidates, $ne: order.userId._id };
-        const deliverers = await User.find(query).select('_id deliveryLocation').lean();
+        const recipients = await User.find(query).select('_id').lean();
 
-        const recipients = !shopPoint
-            ? deliverers // shop has not set a location yet: fall back to every opted-in student
-            : deliverers.filter((d) => {
-                const loc = d.deliveryLocation;
-                if (loc?.lat == null || !loc.updatedAt) return false;
-                if (Date.now() - new Date(loc.updatedAt).getTime() > LOCATION_MAX_AGE_MS) return false;
-                return distanceMetres(shopPoint, loc) <= DELIVERY_RADIUS_M;
-            });
-
-        // The browser only needs the shop name, not where it is
         const shopsForClient = shops.map((sh) => sh && { _id: sh._id, shopName: sh.shopName });
         recipients.forEach((u) => {
             sendMessageToUser(u._id, {
@@ -386,8 +374,8 @@ export const sendRequest = async (req, res) => {
         // Respond with success
         return res.status(200).json({
             message: recipients.length
-                ? "Requests sent to nearby delivery partners."
-                : "No delivery partner is near the shop right now.",
+                ? "Requests sent to delivery partners."
+                : "No delivery partner is available right now.",
             notified: recipients.length,
             order,
             shops: shopsForClient,

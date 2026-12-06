@@ -29,11 +29,6 @@ const shopSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: "User",
     },
-    // Where the shop is. Delivery requests only go to students within 250 m of this point.
-    location: {
-        lat: Number,
-        lng: Number,
-    },
     menu: [{
         type: mongoose.Schema.Types.ObjectId,
         ref: "Product",

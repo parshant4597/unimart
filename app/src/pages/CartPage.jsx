@@ -44,7 +44,7 @@ const CartPage = () => {
         orderId: placed?.data?.order?._id,
         sendToFriends,
       });
-      navigate('/cart/order', { state: { notified: sent?.data?.notified } });
+      navigate('/cart/order', { state: { notified: sent?.data?.notified, orderId: placed?.data?.order?._id } });
     } catch (error) {
       setErrorText(error.response?.data?.message || "An error occurred while processing your order.");
     } finally {

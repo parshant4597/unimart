@@ -185,7 +185,7 @@ const seed = async () => {
     const shopRows = [];
     let phone = 9000000100;
     for (const def of SHOPS) {
-        const owner = await make({ name: def.owner, email: email(def.tag), phone: phone++, role: 'Shopkeeper', coins: 0, address: 'Campus Market' });
+        const owner = await make({ name: def.owner, email: email(def.tag), phone: phone++, role: 'Shopkeeper', coins: 0, address: 'PEC Market, Sector 12, Chandigarh' });
         const shop = await new Shop({ shopName: def.shopName, shopType: def.shopType, verified: def.verified, owner: owner._id, shopImage: def.image }).save();
         for (const m of def.menu) {
             const p = await new Product({ ...m, shopkeeperId: owner._id }).save();

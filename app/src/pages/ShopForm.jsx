@@ -6,9 +6,8 @@ import ErrorPop from '../components/General/ErrorPop';
 import AuthLayout from '../components/General/AuthLayout';
 import axios from 'axios';
 import { MdStorefront, MdFastfood, MdOutlineLocalPrintshop } from 'react-icons/md';
-import { FiImage, FiMapPin } from 'react-icons/fi';
+import { FiImage } from 'react-icons/fi';
 import { UserDataContext } from '../context/UserContext'
-import getPosition from '../utils/getPosition';
 import { toast } from '../components/UI/toast';
 
 const ShopForm = () => {
@@ -18,7 +17,6 @@ const ShopForm = () => {
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
     const [shopType, setShopType] = useState("food");
-    const [pos, setPos] = useState(null);
     const navigate = useNavigate();
     const { user, setUser } = useContext(UserDataContext);
 
@@ -29,7 +27,7 @@ const ShopForm = () => {
         setError('');
         try {
             const res = await axios.post(`${import.meta.env.VITE_SHOP_BASE_URL}/create-shop`,
-                { shopName: shopName.trim(), shopType, shopImage: shopImage.trim(), owner: user._id, ...(pos || {}) });
+                { shopName: shopName.trim(), shopType, shopImage: shopImage.trim(), owner: user._id });
             setUser(res.data.user);
             toast.success('Shop submitted! An admin will approve it soon.');
             navigate('/');
@@ -65,10 +63,6 @@ const ShopForm = () => {
                             : <p className="text-sm text-red-600">That link does not load an image.</p>}
                     </div>
                 )}
-                <button type="button" onClick={async () => { try { setPos(await getPosition()); toast.success('Location captured'); } catch (e) { setError(e.message); } }}
-                    className={`w-full mb-4 flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-dashed font-medium transition-colors ${pos ? 'border-green-500 text-green-700 bg-green-50' : 'border-gray-300 text-gray-600 hover:border-brand'}`}>
-                    <FiMapPin /> {pos ? 'Shop location captured' : 'Use my current location as the shop location'}
-                </button>
                 {error && <div className="mb-4"><ErrorPop text={error} /></div>}
                 <button type="submit" disabled={loading} className="btn-primary w-full text-lg">
                     {loading ? <Loading size="sm" light /> : 'Submit for approval'}
