@@ -269,6 +269,17 @@ export const setShopLocation = async (req, res) => {
     }
 };
 
+// Remove the pin: every delivery partner on campus is notified again
+export const clearShopLocation = async (req, res) => {
+    try {
+        const shop = await Shop.findOneAndUpdate({ owner: req.user._id }, { $unset: { location: 1 } });
+        if (!shop) return res.status(404).json({ message: "You do not have a shop yet." });
+        return res.status(200).json({ message: "Shop pin removed.", location: null });
+    } catch (error) {
+        res.status(500).json({ message: "Internal Server Error" });
+    }
+};
+
 export const getShopLocation = async (req, res) => {
     try {
         const shop = await Shop.findOne({ owner: req.user._id }).select('location');

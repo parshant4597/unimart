@@ -1,6 +1,13 @@
 import User from "../models/user.model.js";
 import jwt from 'jsonwebtoken';
 
+const USER_CACHE_MS = 3000;
+const userCache = new Map();
+setInterval(() => {
+    const now = Date.now();
+    for (const [id, u] of userCache) if (u.__expires < now) userCache.delete(id);
+}, 30000).unref();
+
 // 1. Must be logged in: reads the JWT from the "Authorization: Bearer <token>" header (or the cookie)
 export const protectRoute = async (req, res, next) => {
     try {
@@ -16,7 +23,16 @@ export const protectRoute = async (req, res, next) => {
             return res.status(401).json({ message: "Session expired. Please log in again." });
         }
 
-        const user = await User.findById(decoded.id);
+        // One screen fires several requests at once; look the user up once per few seconds
+        // instead of once per request (every lookup is a round trip to the remote database).
+        let user = userCache.get(decoded.id);
+        if (!user || user.__expires < Date.now()) {
+            user = await User.findById(decoded.id);
+            // only keep fully set-up users, so e-mail verification and bans are never delayed
+            if (user && user.account === 'Active' && user.isEmailVerified) {
+                userCache.set(decoded.id, Object.assign(user, { __expires: Date.now() + USER_CACHE_MS }));
+            }
+        }
         if (!user) {
             return res.status(401).json({ message: "User not found. Please log in again." });
         }

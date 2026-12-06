@@ -7,7 +7,6 @@ export const loadUserFromServer = async (userId, setUser) => {
             headers: { Authorization: `Bearer ${token}` },
         });
         setUser(response.data.user);
-        console.log("User data fetched successfully:", response.data.user);
     } catch (error) {
         console.error("Failed to fetch user data:", error);
         throw error;

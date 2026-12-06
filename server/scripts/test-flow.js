@@ -82,6 +82,9 @@ step('wrong OTP is rejected', await call('POST', '/cart/order/markDelivered', D.
 step('right OTP completes the delivery', await call('POST', '/cart/order/markDelivered', D.token, { orderId, deliveryPersonId: d, otp: myOrder?.otp }));
 step('delivery does not charge a second time', [200, {}], (await coinsOf()) === coinsStart - orderTotal);
 
+// Take the fake test pin off again, or real partners far from it would never get requests
+step('canteen removes the test pin', await call('DELETE', '/shops/location', S.token));
+
 console.log('\n--- Cancel: customer gets the coins back ---');
 step('add Vada Pav to cart', await call('POST', '/cart/add', A.token, { userId: a, productId: menu.products[1]._id }));
 const second = await call('POST', '/cart/order', A.token, { userId: a });

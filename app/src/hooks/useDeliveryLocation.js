@@ -1,33 +1,37 @@
 import { useEffect } from 'react';
 import axios from 'axios';
 
-const REFRESH_MS = 15 * 1000; // send position every 15 s
+const SEND_EVERY_MS = 15 * 1000;
 
-// While a student has "Earn coins" on, keep their position fresh on the server so
+// While a student has "Earn coins" on, keep their position fresh on the server (every 15 s) so
 // delivery requests from shops within 250 m can reach them.
+// One continuous location watch is much lighter than asking for a fresh GPS fix every time.
 export default function useDeliveryLocation(enabled) {
     useEffect(() => {
         if (!enabled || !navigator.geolocation) return;
-        let stopped = false;
+        let latest = null;
+        let lastSentAt = 0;
 
         const send = () => {
-            navigator.geolocation.getCurrentPosition(
-                ({ coords }) => {
-                    if (stopped) return;
-                    axios.post(`${import.meta.env.VITE_USER_BASE_URL}/location`, { lat: coords.latitude, lng: coords.longitude }).catch(() => { });
-                },
-                () => { /* permission denied or unavailable: they simply will not get nearby requests */ },
-                { enableHighAccuracy: true, maximumAge: 30000, timeout: 15000 }
-            );
+            if (!latest) return;
+            lastSentAt = Date.now();
+            axios.post(`${import.meta.env.VITE_USER_BASE_URL}/location`, latest).catch(() => { });
         };
 
-        send();
-        const id = setInterval(send, REFRESH_MS);
-        document.addEventListener('visibilitychange', send);
+        const watchId = navigator.geolocation.watchPosition(
+            ({ coords }) => {
+                latest = { lat: coords.latitude, lng: coords.longitude };
+                if (Date.now() - lastSentAt >= SEND_EVERY_MS) send(); // first fix goes out straight away
+            },
+            () => { /* permission denied or unavailable: they simply will not get nearby requests */ },
+            { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 }
+        );
+        // The watch only fires when the person moves, so also repeat the last known spot
+        const timer = setInterval(send, SEND_EVERY_MS);
+
         return () => {
-            stopped = true;
-            clearInterval(id);
-            document.removeEventListener('visibilitychange', send);
+            navigator.geolocation.clearWatch(watchId);
+            clearInterval(timer);
         };
     }, [enabled]);
 }

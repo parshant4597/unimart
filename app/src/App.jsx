@@ -65,29 +65,34 @@ const App = () => {
   const lastStatus = useRef({});
   useEffect(() => {
     if (!user?._id) return;
-    const reloadUser = () => loadUserFromServer(user._id, setUser).catch(() => { });
+    // Several events can arrive together (one per order step). Wait a moment and reload once,
+    // so the pages and the balance are fetched one time instead of once per event.
+    let pending;
+    const refreshSoon = () => {
+      clearTimeout(pending);
+      pending = setTimeout(() => {
+        requestRefresh();
+        loadUserFromServer(user._id, setUser).catch(() => { });
+      }, 500);
+    };
 
     const onOrderUpdated = (info) => {
       if (info?.message && lastStatus.current[info.orderId] !== info.status) toast.info(info.message);
       if (info?.orderId) lastStatus.current[info.orderId] = info.status;
-      requestRefresh();
-      // the wallet is saved a moment after the order, so look again shortly
-      setTimeout(reloadUser, 700);
+      refreshSoon();
     };
     socket.on("order-updated", onOrderUpdated);
 
     const timer = setInterval(() => {
-      if (document.visibilityState !== 'visible') return;
-      requestRefresh();
-      reloadUser();
-    }, 30000);
-    const onFocus = () => { requestRefresh(); reloadUser(); };
-    window.addEventListener('focus', onFocus);
+      if (document.visibilityState === 'visible') refreshSoon();
+    }, 45000);
+    window.addEventListener('focus', refreshSoon);
 
     return () => {
+      clearTimeout(pending);
       socket.off("order-updated", onOrderUpdated);
       clearInterval(timer);
-      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('focus', refreshSoon);
     };
   }, [user?._id, socket, setUser]);
 

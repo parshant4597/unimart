@@ -111,6 +111,9 @@ const ShopLiveOrder = ({ sortedOrders, user }) => {
 
                             {/* Footer */}
                             <div className="bg-gray-50 p-4 rounded-b-lg text-sm">
+                                <p className="mb-2 font-medium text-green-700">
+                                    You get {Math.ceil(0.87 * filteredItems.reduce((n, p) => n + (p.totalPrice || 0), 0))} pts once this order is delivered.
+                                </p>
                                 <p className="mb-1">
                                     Comments:{" "}
                                     <span className="font-medium text-gray-800">
@@ -136,19 +139,30 @@ const ShopLiveOrder = ({ sortedOrders, user }) => {
                                         timeStyle: "short",
                                     })}
                                 </p>
-                                {
-                                    order?.orderStatus === "Completed" ?
-                                        <div className='w-full justify-evenly gap-2 mt-3 flex'>
-                                        </div> :
-                                        <div className='w-full justify-evenly gap-2 mt-3 flex'>
-                                            <button onClick={() => markForPickup(order?._id)} className="btn flex-1 bg-green-600 hover:bg-green-700 text-white text-sm">
-                                                <MdDone size={20} /> Mark ready
-                                            </button>
-                                            <button onClick={() => cancelOrder(order?._id)} className="btn flex-1 bg-white border border-red-200 text-red-600 hover:bg-red-50 text-sm">
-                                                <MdOutlineCancel size={20} /> Decline
-                                            </button>
-                                        </div>
-                                }
+                                {order?.orderStatus === "Pending" && (
+                                    <div className='mt-3'>
+                                        <p className="text-sm text-gray-500 mb-2">Waiting for a delivery partner to accept.</p>
+                                        <button onClick={() => cancelOrder(order?._id)} className="btn w-full bg-white border border-red-200 text-red-600 hover:bg-red-50 text-sm">
+                                            <MdOutlineCancel size={20} /> Decline and refund
+                                        </button>
+                                    </div>
+                                )}
+                                {order?.orderStatus === "Accepted" && (
+                                    <div className='w-full justify-evenly gap-2 mt-3 flex'>
+                                        <button onClick={() => markForPickup(order?._id)} className="btn flex-1 bg-green-600 hover:bg-green-700 text-white text-sm">
+                                            <MdDone size={20} /> Mark ready
+                                        </button>
+                                        <button onClick={() => cancelOrder(order?._id)} className="btn flex-1 bg-white border border-red-200 text-red-600 hover:bg-red-50 text-sm">
+                                            <MdOutlineCancel size={20} /> Decline
+                                        </button>
+                                    </div>
+                                )}
+                                {order?.orderStatus === "Completed" && (
+                                    <p className="mt-3 text-sm font-medium text-indigo-700 bg-indigo-50 rounded-xl px-3 py-2">Ready. Waiting for the delivery partner to collect it.</p>
+                                )}
+                                {order?.orderStatus === "Out for Delivery" && (
+                                    <p className="mt-3 text-sm font-medium text-orange-700 bg-orange-50 rounded-xl px-3 py-2">Picked up. On the way to the customer.</p>
+                                )}
                             </div>
                         </div>
                     );

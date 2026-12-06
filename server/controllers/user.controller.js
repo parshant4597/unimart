@@ -2,6 +2,7 @@ import { PERSON, FRIEND, SHOP_OWNER, SHOP_CARD, PRODUCT_LINE, PRODUCT_CARD, SHOP
 import User from '../models/user.model.js';
 import Shop from '../models/shop.model.js';
 import Order from '../models/order.model.js';
+import Product from '../models/product.model.js';
 import bcrypt from 'bcryptjs';
 import Transaction from '../models/transaction.model.js';
 import { sendMessageToUser } from '../src/socket.js';
@@ -243,18 +244,14 @@ export const getOrdersForShop = async (req, res) => {
             return res.status(400).json({ message: "Shop not registered." });
         }
 
-        const allOrders = await Order.find({
-            orderStatus: { $in: ['Completed', 'Accepted'] }
+        // Ask the database only for this shop's orders (it used to load every order and filter here)
+        const myProducts = await Product.find({ shopkeeperId: shop.owner }).select('_id').lean();
+        const shopOrders = await Order.find({
+            'productDetails.item': { $in: myProducts.map((p) => p._id) },
+            orderStatus: { $in: ['Pending', 'Accepted', 'Completed', 'Out for Delivery'] },
         })
             .populate("productDetails.item", PRODUCT_CARD)
             .populate("deliveryPersonId", PERSON);
-
-        const shopOrders = allOrders.filter((order) =>
-            Array.isArray(order.productDetails) &&
-            order.productDetails.some((productDetail) =>
-                productDetail?.item?.shopkeeperId?.toString() === shop.owner.toString()
-            )
-        );
 
         return res.status(200).json({
             orders: shopOrders,

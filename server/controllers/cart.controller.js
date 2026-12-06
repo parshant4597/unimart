@@ -408,21 +408,24 @@ export const confirmOrder = async (req, res) => {
         if (!userId) return res.status(400).json({ message: "No user ID found." });
 
         const order = await Order.findById(orderId);
-
-        if (order.deliveryPersonId) {
-            return res.status(400).json({ message: "Delivery person already assigned." });
+        if (!order) return res.status(404).json({ message: "Order not found." });
+        if (order.userId.toString() === userId.toString()) {
+            return res.status(400).json({ message: "You cannot deliver your own order." });
+        }
+        if (order.orderStatus !== "Pending" || order.deliveryPersonId) {
+            return res.status(400).json({ message: order.orderStatus === "Cancelled" ? "This order was cancelled." : "Another delivery partner already took this order." });
         }
 
-        // Fetch the order details and update it
-        const updatedOrder = await Order.findByIdAndUpdate(
-            orderId,
+        // Claim the order in one step so two partners tapping Accept together cannot both win
+        const updatedOrder = await Order.findOneAndUpdate(
+            { _id: orderId, orderStatus: "Pending", deliveryPersonId: null },
             { deliveryPersonId: userId, orderStatus: "Accepted" },
             { new: true }
         )
             .populate('userId', PERSON)
             .populate('productDetails.item', PRODUCT_LINE);
 
-        if (!updatedOrder) return res.status(404).json({ message: "Order not found." });
+        if (!updatedOrder) return res.status(400).json({ message: "Another delivery partner already took this order." });
 
 
 
@@ -489,26 +492,26 @@ export const cancelOrder = async (req, res) => {
         const isAuthorized = order.productDetails.some(detail => detail.item.shopkeeperId.toString() === shopkeeperId);
         if (!isAuthorized) return res.status(403).json({ message: "You are not authorized to cancel this order." });
 
-        // Notify the user who placed the order
-        sendMessageToUser(order.userId, {
-            event: 'order-cancelled',
-            data: { order },
-        });
-
-        // Notify the delivery person if assigned
-        if (order.deliveryPersonId) {
-            sendMessageToUser(order.deliveryPersonId, {
-                event: 'order-cancelled',
-                data: { order },
-            });
-        }
-
         if (order.orderStatus === "Cancelled" || order.orderStatus === "Delivered") {
             return res.status(400).json({ message: `This order is already ${order.orderStatus.toLowerCase()}.` });
         }
+        // Once the partner has the food the shop can no longer take it back
+        if (order.orderStatus === "Out for Delivery") {
+            return res.status(400).json({ message: "The delivery partner has already picked this order up." });
+        }
 
-        order.orderStatus = "Cancelled";
-        await order.save();
+        // Change the status only if nobody moved it on in the meantime
+        const cancelled = await Order.findOneAndUpdate(
+            { _id: order._id, orderStatus: { $in: ["Pending", "Accepted", "Completed"] } },
+            { orderStatus: "Cancelled" },
+            { new: true }
+        );
+        if (!cancelled) return res.status(400).json({ message: "This order has already moved on and cannot be cancelled." });
+
+        sendMessageToUser(order.userId, { event: 'order-cancelled', data: { order: cancelled } });
+        if (order.deliveryPersonId) {
+            sendMessageToUser(order.deliveryPersonId, { event: 'order-cancelled', data: { order: cancelled } });
+        }
         const refunded = await refundOrder(order._id);
 
         res.status(200).json({ message: refunded ? `Order cancelled. ${refunded} pts refunded to the customer.` : "Order cancelled successfully.", order });
@@ -535,6 +538,10 @@ export const markOrderForPickup = async (req, res) => {
         if (!isAuthorized) return res.status(403).json({ message: "You are not authorized to mark this order for pickup." });
 
         if (order.orderStatus === "Completed") return res.status(400).json({ message: "Order already marked as Completed!" });
+        // Only an order that a delivery partner has accepted can be marked ready (never one already picked up)
+        if (order.orderStatus !== "Accepted") {
+            return res.status(400).json({ message: order.orderStatus === "Pending" ? "No delivery partner has accepted this order yet." : `This order is already ${order.orderStatus.toLowerCase()}.` });
+        }
 
         order.orderStatus = "Completed";
         await order.save();
@@ -580,10 +587,7 @@ export const getActiveOrdersByDeliveryPerson = async (req, res) => {
             .populate(SHOP_WITH_OWNER)
             .populate('productDetails.item', PRODUCT_LINE);
 
-        if (!orders || orders.length === 0) {
-            return res.status(404).json({ message: "No active orders found for this delivery person." });
-        }
-
+        // No active deliveries is a normal answer (an empty list), not an error
         const sentOrders = orders.filter(order => order?.pdfLink ? null : order);
 
         res.status(200).json({
@@ -609,11 +613,13 @@ export const markOrderOutForDelivery = async (req, res) => {
 
         if (!order) return res.status(404).json({ message: "Order not found." });
 
-        if (order.deliveryPersonId.toString() !== deliveryPersonId) {
+        if (order.deliveryPersonId?.toString() !== deliveryPersonId) {
             return res.status(403).json({ message: "You are not authorized to update this order." });
         }
 
-        if (order.orderStatus !== "Completed") {
+        // The delivery partner may confirm pickup as soon as they hold the food, even if
+        // the shop forgot to press "Mark ready".
+        if (order.orderStatus !== "Completed" && order.orderStatus !== "Accepted") {
             return res.status(400).json({ message: "Order is not in a state that can be marked as out for delivery." });
         }
 
@@ -658,12 +664,20 @@ export const processOrderDelivery = async (req, res) => {
             return res.status(403).json({ message: "You are not assigned to this order." });
         }
 
-        if (order.otp !== otp) {
+        if (order.orderStatus !== "Out for Delivery") {
+            return res.status(400).json({ message: order.orderStatus === "Delivered" ? "This order is already delivered." : "This order is not out for delivery." });
+        }
+        if (!otp || order.otp !== String(otp)) {
             return res.status(400).json({ message: "Invalid OTP." });
         }
 
-        order.orderStatus = "Delivered";
-        order.otp = null; // Clear the OTP as it is no longer needed
+        // Close the order in one step: a double tap or a retry can only pay out once
+        const closed = await Order.findOneAndUpdate(
+            { _id: order._id, orderStatus: "Out for Delivery" },
+            { orderStatus: "Delivered", otp: null },
+            { new: true }
+        );
+        if (!closed) return res.status(400).json({ message: "This order is already delivered." });
 
         const totalOrderValue = order.productDetails.reduce((acc, item) => acc + item.totalPrice, 0);
         const totalDeliveryPersonEarnings = Math.ceil(totalOrderValue * 0.08);
@@ -673,7 +687,7 @@ export const processOrderDelivery = async (req, res) => {
         const [user, deliveryPerson, admin, shopkeeper] = await Promise.all([
             User.findById(order.userId._id),
             User.findById(order.deliveryPersonId._id),
-            User.findOne({ role: 'Admin' }),
+            User.findOne({ role: 'Admin' }).sort({ createdAt: 1 }),
             User.findOne({ shopId: order.shopId })
         ]);
 
@@ -681,51 +695,21 @@ export const processOrderDelivery = async (req, res) => {
             return res.status(500).json({ message: "Shop owner or admin account not found." });
         }
 
-        // Food orders were already paid when placed; older orders are charged now
-        if (!order.chargedAtOrder) user.coins -= totalOrderValue;
-        deliveryPerson.coins += totalDeliveryPersonEarnings;
-        shopkeeper.coins += totalShopKeeperEarnings; // was missing: the shop never received its money
-        admin.coins += totalAdminEarnings;
+        const tx = (userId, earned, spent, title) =>
+            new Transaction({ userId, coinsEarned: earned, coinsSpent: spent, orderId: order._id, title }).save();
+        // $inc changes balances in the database itself, so two updates at once never overwrite each other
+        const pay = async (person, amount, title) => {
+            const t = await tx(person._id, amount > 0 ? amount : 0, amount < 0 ? -amount : 0, title);
+            await User.updateOne({ _id: person._id }, { $inc: { coins: amount }, $push: { transactionHistory: t._id } });
+        };
 
-        const transactions = await Promise.all([
-            order.chargedAtOrder
-                ? Promise.resolve(null)
-                : new Transaction({
-                userId: user._id,
-                coinsEarned: 0,
-                coinsSpent: totalOrderValue,
-                orderId: order._id,
-                title: "Order Debit"
-            }).save(),
-            new Transaction({
-                userId: deliveryPerson._id,
-                coinsEarned: totalDeliveryPersonEarnings,
-                coinsSpent: 0,
-                orderId: order._id,
-                title: "Delivery Credit"
-            }).save(),
-            new Transaction({
-                userId: shopkeeper._id,
-                coinsEarned: totalShopKeeperEarnings,
-                coinsSpent: 0,
-                orderId: order._id,
-                title: "Order Credit"
-            }).save(),
-            new Transaction({
-                userId: admin._id,
-                coinsEarned: totalAdminEarnings,
-                coinsSpent: 0,
-                orderId: order._id,
-                title: "Order Commission"
-            }).save()
+        await Promise.all([
+            // Food orders were already paid when placed; older orders are charged now
+            order.chargedAtOrder ? null : pay(user, -totalOrderValue, "Order Debit"),
+            pay(deliveryPerson, totalDeliveryPersonEarnings, "Delivery Credit"),
+            pay(shopkeeper, totalShopKeeperEarnings, "Order Credit"),
+            pay(admin, totalAdminEarnings, "Order Commission"),
         ]);
-
-        if (transactions[0]) user.transactionHistory.push(transactions[0]);
-        deliveryPerson.transactionHistory.push(transactions[1]);
-        shopkeeper.transactionHistory.push(transactions[2]);
-        admin.transactionHistory.push(transactions[3]);
-
-        await Promise.all([user.save(), deliveryPerson.save(), shopkeeper.save(), admin.save(), order.save()]);
 
         sendMessageToUser(user, {
             event: "transaction-event-trigger",
@@ -765,17 +749,18 @@ export const getOrderHistory = async (req, res) => {
             return res.status(400).json({ message: "User ID is required." });
         }
 
-        const shop = await Shop.findOne({ owner: userId });
+        // Shops see every order placed with them; students see the orders they delivered
+        const shop = await Shop.findOne({ owner: userId }).select('_id');
+        const filter = shop
+            ? { shopId: shop._id }
+            : { deliveryPersonId: userId, orderStatus: { $in: ["Delivered", "Cancelled"] } };
 
-        const orders = await Order.find({ shopId: shop?._id })
+        const orders = await Order.find(filter)
+            .sort({ createdAt: -1 })
             .populate('userId', PERSON)
             .populate('deliveryPersonId', PERSON)
             .populate(SHOP_WITH_OWNER)
             .populate('productDetails.item', PRODUCT_LINE);
-
-        if (!orders || orders.length === 0) {
-            return res.status(404).json({ message: "No orders found for this user." });
-        }
 
         res.status(200).json({
             message: "Order history retrieved successfully.",

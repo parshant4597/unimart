@@ -176,7 +176,7 @@ const OrderPageNav = () => {
             axios.get(`${base}/order/${user?._id}`).then((r) => setPlacedOrders(sortOrders(r.data.order))).catch(() => { }),
             axios.get(`${base}/order/history/${user?._id}`).then((r) => setShopPastOrders(sortOrders(r.data.orders))).catch(() => { }),
         ];
-        if (isStudent) jobs.push(axios.get(`${base}/order/delivery/${user?._id}`).then((r) => setDeliveryOrders(sortOrders(r.data.orders))).catch(() => { }));
+        if (isStudent) jobs.push(axios.get(`${base}/order/delivery/${user?._id}`).then((r) => setDeliveryOrders(sortOrders(r.data.orders))).catch(() => setDeliveryOrders([])));
         await Promise.all(jobs);
         setLoading(false);
     };
@@ -200,7 +200,10 @@ const OrderPageNav = () => {
     const activePlaced = placedOrders.filter((o) =>
         o?.pdfLink ? o.orderStatus !== 'Cancelled' && o.orderStatus !== 'Delivered' : ACTIVE.includes(o.orderStatus));
     const pastPlaced = placedOrders.filter((o) => !ACTIVE.includes(o.orderStatus));
-    const past = isStudent ? pastPlaced : shopPastOrders;
+    // A student's history has both the orders they placed and the ones they delivered
+    const past = isStudent
+        ? sortOrders([...pastPlaced, ...shopPastOrders.map((o) => ({ ...o, deliveredByMe: true }))])
+        : shopPastOrders;
 
     const tabs = isStudent
         ? [['placed', 'My orders', activePlaced.length], ['delivery', 'Deliveries', deliveryOrders.length], ['past', 'History', past.length]]
@@ -257,22 +260,28 @@ const OrderPageNav = () => {
             <Items items={o.productDetails} />
             {o?.userId?.address && <p className="text-sm mt-3"><span className="text-gray-500">Drop at:</span> {o.userId.address}</p>}
             <Contact person={o?.userId} subtitle={o?.userId?.sid ? `Customer · SID ${o.userId.sid}` : 'Customer'} />
-            {o.orderStatus === 'Accepted' && (
-                <p className="mt-4 text-sm text-gray-500 flex items-center gap-2"><FiClock /> The shop is preparing it. You will be able to pick it up once it is ready.</p>
-            )}
-            {o.orderStatus === 'Completed' && (
-                <button disabled={busyId === o._id} onClick={() => act(o._id, `${import.meta.env.VITE_CART_BASE_URL}/order/markForDelivery`, { orderId: o._id, deliveryPersonId: user?._id }, 'Picked up. Head to the customer!')}
-                    className="btn w-full mt-4 bg-green-600 hover:bg-green-700 text-white">
-                    {busyId === o._id ? <Loading size="sm" light /> : <><MdDone size={20} /> I have picked it up</>}
-                </button>
+            <p className="mt-3 text-sm font-medium text-green-700">You earn {Math.ceil(0.08 * (o.productDetails || []).reduce((n, p) => n + (p.totalPrice || 0), 0))} pts when the customer gives you the OTP.</p>
+            {(o.orderStatus === 'Accepted' || o.orderStatus === 'Completed') && (
+                <>
+                    <p className="mt-4 text-sm text-gray-500 flex items-center gap-2">
+                        <FiClock /> {o.orderStatus === 'Completed' ? 'The shop says it is ready. Go and collect it.' : 'The shop is preparing it. Press the button once you have the food in your hand.'}
+                    </p>
+                    <button disabled={busyId === o._id} onClick={() => act(o._id, `${import.meta.env.VITE_CART_BASE_URL}/order/markForDelivery`, { orderId: o._id, deliveryPersonId: user?._id }, 'Picked up. Head to the customer!')}
+                        className="btn w-full mt-3 bg-green-600 hover:bg-green-700 text-white">
+                        {busyId === o._id ? <Loading size="sm" light /> : <><MdDone size={20} /> I have picked it up</>}
+                    </button>
+                </>
             )}
             {o.orderStatus === 'Out for Delivery' && <OtpEntry orderId={o._id} onDone={load} />}
         </Card>
     );
 
     const renderPast = (o, i) => (
-        <Card key={o._id} style={stagger(i)}>
-            <CardHead icon={o?.pdfLink ? MdOutlineLocalPrintshop : IoBagCheckOutline} title={o?.shopId?.shopName || (o?.pdfLink ? 'Print order' : 'Food order')} sub={`${shortId(o._id)} · ${when(o.updatedAt)}`} status={o.orderStatus} />
+        <Card key={(o.deliveredByMe ? 'd' : 'p') + o._id} style={stagger(i)}>
+            <CardHead icon={o?.pdfLink ? MdOutlineLocalPrintshop : IoBagCheckOutline} title={o?.shopId?.shopName || (o?.pdfLink ? 'Print order' : 'Food order')}
+                sub={`${o.deliveredByMe ? 'You delivered · ' : ''}${shortId(o._id)} · ${when(o.updatedAt)}`} status={o.orderStatus} />
+            {!isStudent && o?.userId?.name && <p className="text-sm text-gray-500 mt-2">Customer: {o.userId.name}{o?.deliveryPersonId?.name ? ` · Delivered by ${o.deliveryPersonId.name}` : ''}</p>}
+            {o.deliveredByMe && o.orderStatus === 'Delivered' && <p className="text-sm text-emerald-600 font-medium mt-2">You earned {Math.ceil((o.orderTotal || 0) * 0.08)} pts</p>}
             {o?.pdfLink
                 ? <a href={o.pdfLink} target="_blank" rel="noreferrer" className="block mt-3 text-sm text-blue-600 hover:underline break-all">{o.pdfLink}</a>
                 : <Items items={o.productDetails} />}

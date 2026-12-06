@@ -30,6 +30,19 @@ const ShopLocationCard = () => {
         }
     };
 
+    const unpin = async () => {
+        setBusy(true);
+        try {
+            await axios.delete(`${import.meta.env.VITE_SHOP_BASE_URL}/location`);
+            setSaved(null);
+            toast.success('Pin removed. Every delivery partner on campus will get your orders.');
+        } catch (e) {
+            toast.error(e?.response?.data?.message || e.message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
     return (
         <div className={`mt-4 p-3 rounded-xl border-2 ${saved ? 'border-green-500 bg-green-50' : 'border-amber-300 bg-amber-50'}`}>
             <div className="flex items-start gap-3">
@@ -46,6 +59,11 @@ const ShopLocationCard = () => {
             <button onClick={pin} disabled={busy} className="btn w-full mt-3 bg-white border border-gray-200 hover:bg-gray-50 !py-2 text-sm">
                 {busy ? <Loading size="sm" /> : <><FiMapPin /> {saved ? 'Update to my current location' : 'Pin shop here'}</>}
             </button>
+            {saved && (
+                <button onClick={unpin} disabled={busy} className="w-full mt-2 text-xs text-gray-500 hover:text-red-600 underline">
+                    Remove pin (notify all delivery partners)
+                </button>
+            )}
         </div>
     );
 };
