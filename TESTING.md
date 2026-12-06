@@ -85,7 +85,7 @@ Test orders pay a small commission to the platform admin, which may be a real ac
 
 ## Delivery requests only reach people within 250 m
 
-A delivery request goes only to students who (1) turned **Earn coins** ON, (2) are not the customer, and (3) shared a location in the last 10 minutes that is within 250 m of the shop. If the shop has not pinned its location yet, every opted-in student gets it (so old shops keep working).
+A delivery request goes only to students who (1) turned **Earn coins** ON, (2) are not the customer, and (3) shared a location in the last minute that is within 250 m of the shop. If the shop has not pinned its location yet, every opted-in student gets it (so old shops keep working).
 
 To try it on one laptop, use two browser windows (one incognito) so both share your real location:
 1. Log in as the food shopkeeper → Profile → **Pin shop here**.

@@ -1,7 +1,7 @@
 // Distance helpers for "only deliverers near the shop get the request"
 export const DELIVERY_RADIUS_M = 250;
 // A student's shared location is ignored once it is older than this
-export const LOCATION_MAX_AGE_MS = 10 * 60 * 1000;
+export const LOCATION_MAX_AGE_MS = 60 * 1000;
 
 export const isValidPoint = (lat, lng) =>
     Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;

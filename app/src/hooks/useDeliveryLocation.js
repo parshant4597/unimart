@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import axios from 'axios';
 
-const REFRESH_MS = 60 * 1000;
+const REFRESH_MS = 15 * 1000; // send position every 15 s
 
 // While a student has "Earn coins" on, keep their position fresh on the server so
 // delivery requests from shops within 250 m can reach them.
@@ -11,7 +11,6 @@ export default function useDeliveryLocation(enabled) {
         let stopped = false;
 
         const send = () => {
-            if (document.visibilityState === 'hidden') return;
             navigator.geolocation.getCurrentPosition(
                 ({ coords }) => {
                     if (stopped) return;
