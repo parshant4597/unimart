@@ -11,10 +11,10 @@ import { ListSkeleton } from "../components/UI/Skeleton";
 import { useLocation, useNavigate } from "react-router-dom";
 import { UserDataContext } from '../context/UserContext';
 
-const DELIVERY_RATE = 8; // percent, matches the server
+const DELIVERY_RATE = 8; // percent of the item total that goes to the delivery partner (already inside the price)
 
 const CartPage = () => {
-  const { user } = useContext(UserDataContext);
+  const { user, setUser } = useContext(UserDataContext);
   const [sendToFriends, setSendToFriends] = useState(false);
   const [errorText, setErrorText] = useState("");
   const [totalPrice, setTotalPrice] = useState(0);
@@ -26,8 +26,7 @@ const CartPage = () => {
   const location = useLocation();
   const restaurantId = location.state?.restaurantId;
 
-  const delivery = Math.ceil((DELIVERY_RATE / 100) * totalPrice);
-  const payable = totalPrice + delivery;
+  const payable = totalPrice; // what is taken from the wallet when you place the order
   const notEnough = (user?.coins ?? 0) < payable;
 
   const orderCart = async () => {
@@ -39,6 +38,7 @@ const CartPage = () => {
         userId: user._id,
         comments,
       });
+      if (typeof placed?.data?.coins === 'number') setUser((u) => ({ ...u, coins: placed.data.coins })); // balance drops straight away
       // Ask for a delivery person once (it used to be sent twice)
       const sent = await axios.post(`${import.meta.env.VITE_CART_BASE_URL}/order/request`, {
         orderId: placed?.data?.order?._id,
@@ -141,28 +141,28 @@ const CartPage = () => {
           <aside className="lg:col-span-2 lg:sticky lg:top-8 card p-5">
             <h2 className="font-bold text-lg mb-4">Bill summary</h2>
             <div className="space-y-2 text-gray-600">
-              <div className="flex justify-between"><span>Item total</span><span>{totalPrice} pts</span></div>
-              <div className="flex justify-between"><span>Delivery ({DELIVERY_RATE}%)</span><span>{delivery} pts</span></div>
+              <div className="flex justify-between"><span>Items</span><span>{totalPrice} pts</span></div>
+              <div className="flex justify-between text-sm text-gray-500"><span>Includes delivery partner fee</span><span>{Math.ceil((DELIVERY_RATE / 100) * totalPrice)} pts</span></div>
             </div>
             <div className="flex justify-between items-center border-t border-dashed border-gray-200 mt-4 pt-4">
               <span className="font-semibold">To pay</span>
               <span className="text-2xl font-bold">{payable} pts</span>
             </div>
             <p className={`text-sm mt-2 ${notEnough ? 'text-red-600' : 'text-gray-500'}`}>
-              Wallet balance: {user?.coins ?? 0} pts{notEnough ? ' (not enough)' : ''}
+              Wallet balance: {user?.coins ?? 0} pts{notEnough ? ' (not enough)' : ` → ${(user?.coins ?? 0) - payable} pts after ordering`}
             </p>
 
             {errorText && <div className="mt-4"><ErrorPop text={errorText} /></div>}
 
             <button
-              disabled={totalPrice === 0 || placing}
+              disabled={totalPrice === 0 || placing || notEnough}
               onClick={orderCart}
               className="btn-primary w-full mt-5 text-lg"
             >
               {placing ? <Loading size="sm" light /> : `Place order · ${payable} pts`}
             </button>
             <p className="mt-4 text-xs text-center text-gray-400">
-              Demo app: orders are not really delivered.
+              Coins are taken when you order. If the order is cancelled, they come straight back.
             </p>
           </aside>
         </div>

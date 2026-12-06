@@ -204,23 +204,40 @@ export const orderCart = async (req, res) => {
             }
         });
 
-        if (user?.coins < 1.13 * (cart?.totalPrice)) return res.status(400).json({
-            message: "Current Balance: " + user?.coins + "pts"
-        });
-
         if (cart.items.length === 0) return res.status(400).json({ message: "Cart is empty." });
+        const orderTotal = cartItems.reduce((sum, i) => sum + (i.totalPrice || 0), 0);
         const shopId = cart.items[0].productId.shopkeeperId.shopId;
-        // Create order from cart
-        const order = new Order({
-            comments: comments,
-            userId,
-            productDetails: cartItems,
-            shopId,
-        });
 
-        // console.log("ORDER IS ", order);
+        // Take the coins now. The condition makes it safe even if two orders are placed at once.
+        const charged = await User.findOneAndUpdate(
+            { _id: userId, coins: { $gte: orderTotal } },
+            { $inc: { coins: -orderTotal } },
+            { new: true }
+        );
+        if (!charged) {
+            return res.status(400).json({ message: `Not enough coins. You need ${orderTotal} pts and have ${user.coins} pts.` });
+        }
 
-        await order.save();
+        let order;
+        try {
+            order = new Order({
+                comments: comments,
+                userId,
+                productDetails: cartItems,
+                shopId,
+                orderTotal,
+                chargedAtOrder: true,
+            });
+            await order.save();
+        } catch (err) {
+            await User.findByIdAndUpdate(userId, { $inc: { coins: orderTotal } }); // give the coins back
+            throw err;
+        }
+
+        const debit = await new Transaction({
+            userId, coinsEarned: 0, coinsSpent: orderTotal, orderId: order._id, title: "Order Payment",
+        }).save();
+        await User.findByIdAndUpdate(userId, { $push: { transactionHistory: debit._id } });
 
         // Clear cart
         cart.items = [];
@@ -230,6 +247,7 @@ export const orderCart = async (req, res) => {
         res.status(200).json({
             message: "Order placed successfully. Waiting for the acceptance!",
             order: order,
+            coins: charged.coins,
         });
     } catch (error) {
         // console.error(error);
@@ -423,12 +441,10 @@ export const confirmOrder = async (req, res) => {
         // Send message to all shopkeepers associated with the order
         const shopkeeperIds = updatedOrder.productDetails.map(detail => detail.item.shopkeeperId);
         for (const shopkeeper of shopkeeperIds) {
-            if (shopkeeper?.socketId) {
-                sendMessageToUser(shopkeeper, {
-                    event: 'order-accepted',
-                    data: { updatedOrder, deliveryPerson },
-                });
-            }
+            sendMessageToUser(shopkeeper, {
+                event: 'order-accepted',
+                data: { updatedOrder, deliveryPerson },
+            });
         }
 
         return res.status(200).json({ message: "Order confirmed and notifications sent.", updatedOrder });
@@ -438,6 +454,24 @@ export const confirmOrder = async (req, res) => {
 
         return res.status(500).json({ message: err.message });
     }
+};
+
+// Give the coins back for a food order that was paid at order time and then cancelled.
+// Safe to call twice: the `refunded` flag makes the second call do nothing.
+export const refundOrder = async (orderId) => {
+    const o = await Order.findOneAndUpdate(
+        { _id: orderId, chargedAtOrder: true, refunded: { $ne: true } },
+        { refunded: true },
+        { new: true }
+    );
+    if (!o) return 0;
+    await User.findByIdAndUpdate(o.userId, { $inc: { coins: o.orderTotal } });
+    const t = await new Transaction({
+        userId: o.userId, coinsEarned: o.orderTotal, coinsSpent: 0, orderId: o._id, title: "Order Refund",
+    }).save();
+    await User.findByIdAndUpdate(o.userId, { $push: { transactionHistory: t._id } });
+    sendMessageToUser(o.userId, { event: "transaction-event-trigger", data: await User.findById(o.userId).populate('friendList.id', FRIEND) });
+    return o.orderTotal;
 };
 
 export const cancelOrder = async (req, res) => {
@@ -462,17 +496,22 @@ export const cancelOrder = async (req, res) => {
         });
 
         // Notify the delivery person if assigned
-        if (order.deliveryPersonId && order.deliveryPersonId.socketId) {
+        if (order.deliveryPersonId) {
             sendMessageToUser(order.deliveryPersonId, {
                 event: 'order-cancelled',
                 data: { order },
             });
         }
 
+        if (order.orderStatus === "Cancelled" || order.orderStatus === "Delivered") {
+            return res.status(400).json({ message: `This order is already ${order.orderStatus.toLowerCase()}.` });
+        }
+
         order.orderStatus = "Cancelled";
         await order.save();
+        const refunded = await refundOrder(order._id);
 
-        res.status(200).json({ message: "Order cancelled successfully.", order });
+        res.status(200).json({ message: refunded ? `Order cancelled. ${refunded} pts refunded to the customer.` : "Order cancelled successfully.", order });
     } catch (error) {
         // console.log(error);
 
@@ -506,7 +545,7 @@ export const markOrderForPickup = async (req, res) => {
         const shop = await Shop.findOne({ owner: shopkeeperId }).select('shopName');
         const shopName = shop ? shop.shopName : 'Unknown Shop';
 
-        if (order.deliveryPersonId && order.deliveryPersonId.socketId) {
+        if (order.deliveryPersonId) {
             sendMessageToUser(order.deliveryPersonId, {
                 event: 'order-ready-for-pickup',
                 data: { order, shopName },
@@ -642,13 +681,16 @@ export const processOrderDelivery = async (req, res) => {
             return res.status(500).json({ message: "Shop owner or admin account not found." });
         }
 
-        user.coins -= totalOrderValue;
+        // Food orders were already paid when placed; older orders are charged now
+        if (!order.chargedAtOrder) user.coins -= totalOrderValue;
         deliveryPerson.coins += totalDeliveryPersonEarnings;
         shopkeeper.coins += totalShopKeeperEarnings; // was missing: the shop never received its money
         admin.coins += totalAdminEarnings;
 
         const transactions = await Promise.all([
-            new Transaction({
+            order.chargedAtOrder
+                ? Promise.resolve(null)
+                : new Transaction({
                 userId: user._id,
                 coinsEarned: 0,
                 coinsSpent: totalOrderValue,
@@ -678,7 +720,7 @@ export const processOrderDelivery = async (req, res) => {
             }).save()
         ]);
 
-        user.transactionHistory.push(transactions[0]);
+        if (transactions[0]) user.transactionHistory.push(transactions[0]);
         deliveryPerson.transactionHistory.push(transactions[1]);
         shopkeeper.transactionHistory.push(transactions[2]);
         admin.transactionHistory.push(transactions[3]);
@@ -752,5 +794,31 @@ export const clearCart = async (req, res) => {
         res.status(200).json({ message: "Cart cleared.", cart });
     } catch (error) {
         res.status(500).json({ message: "Internal server error." });
+    }
+};
+
+
+// The customer cancels their own order while nobody has accepted it yet; coins come straight back
+export const cancelMyOrder = async (req, res) => {
+    try {
+        const { orderId } = req.body;
+        if (!orderId) return res.status(400).json({ message: "Order ID is required." });
+
+        const order = await Order.findOneAndUpdate(
+            { _id: orderId, userId: req.user._id, orderStatus: "Pending", pdfLink: { $exists: false } },
+            { orderStatus: "Cancelled" },
+            { new: true }
+        );
+        if (!order) {
+            return res.status(400).json({ message: "You can only cancel an order that no delivery partner has accepted yet." });
+        }
+        const refunded = await refundOrder(order._id);
+        return res.status(200).json({
+            message: refunded ? `Order cancelled. ${refunded} pts refunded.` : "Order cancelled.",
+            order,
+            refunded,
+        });
+    } catch (error) {
+        return res.status(500).json({ message: "Internal server error." });
     }
 };

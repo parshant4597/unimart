@@ -47,14 +47,19 @@ if (!A.token || !D.token || !S.token || !P.token || !ADM.token) {
 }
 const [a, d, s, p] = [A.user._id, D.user._id, S.user._id, P.user._id];
 
+const coinsOf = async () => (await call('GET', `/users/profile/${a}`, A.token))[1].user.coins;
+
 console.log('\n--- Food order: Aarav orders, Diya delivers ---');
 const [, shops] = await call('GET', '/shops/get-shops', A.token);
 const canteen = shops.shops.find((x) => x.shopName === 'Campus Canteen');
 const [, menu] = await call('GET', `/products/${canteen._id}`, A.token);
+const coinsStart = await coinsOf();
 step('add Samosa to cart', await call('POST', '/cart/add', A.token, { userId: a, productId: menu.products[0]._id }));
 step('add Cold Coffee to cart', await call('POST', '/cart/add', A.token, { userId: a, productId: menu.products[3]._id }));
 const placed = step('place order', await call('POST', '/cart/order', A.token, { userId: a, comments: 'Leave at the door' }));
 const orderId = (placed.order || placed.newOrder)?._id;
+const orderTotal = placed.order?.orderTotal;
+step('coins are taken when the order is placed', [200, {}], (await coinsOf()) === coinsStart - orderTotal);
 // 250 m rule: the shop is pinned, Student B must be opted in AND close to it
 const SHOP = { lat: 28.6139, lng: 77.2090 };
 step('canteen pins its location', await call('POST', '/shops/location', S.token, SHOP));
@@ -75,6 +80,18 @@ step('customer can see the delivery OTP', [myOrder?.otp ? 200 : 500, {}]);
 step('delivery person cannot see the OTP', [JSON.stringify(deliveries).includes('"otp"') ? 500 : 200, {}]);
 step('wrong OTP is rejected', await call('POST', '/cart/order/markDelivered', D.token, { orderId, deliveryPersonId: d, otp: '0000' }), true);
 step('right OTP completes the delivery', await call('POST', '/cart/order/markDelivered', D.token, { orderId, deliveryPersonId: d, otp: myOrder?.otp }));
+step('delivery does not charge a second time', [200, {}], (await coinsOf()) === coinsStart - orderTotal);
+
+console.log('\n--- Cancel: customer gets the coins back ---');
+step('add Vada Pav to cart', await call('POST', '/cart/add', A.token, { userId: a, productId: menu.products[1]._id }));
+const second = await call('POST', '/cart/order', A.token, { userId: a });
+const secondId = second[1].order?._id;
+const secondTotal = second[1].order?.orderTotal;
+step('second order is charged', [second[0], {}], (await coinsOf()) === coinsStart - orderTotal - secondTotal);
+step('customer cancels before anyone accepts', await call('POST', '/cart/order/cancel-mine', A.token, { orderId: secondId }));
+step('coins are refunded', [200, {}], (await coinsOf()) === coinsStart - orderTotal);
+const again = await call('POST', '/cart/order/cancel-mine', A.token, { orderId: secondId });
+step('cancelling twice is refused, no double refund', again, again[0] === 400 && (await coinsOf()) === coinsStart - orderTotal);
 
 console.log('\n--- Print order: Aarav prints at Quick Print & Xerox ---');
 const [, printers] = await call('GET', '/shops/get-printers', A.token);

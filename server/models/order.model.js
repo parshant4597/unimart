@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { broadcastOrder } from '../utils/liveOrders.js';
 
 const orderSchema = new mongoose.Schema({
   userId: {
@@ -28,6 +29,9 @@ const orderSchema = new mongoose.Schema({
   comments: String,
   pdfLink: String,
   orderTotal: Number,
+  // Food orders are paid when placed (coins held until delivery, refunded if cancelled)
+  chargedAtOrder: { type: Boolean, default: false },
+  refunded: { type: Boolean, default: false },
   friendsOnly: {
     type: Boolean,
     default: false,
@@ -47,6 +51,10 @@ const orderSchema = new mongoose.Schema({
     select: false,
   }
 }, { timestamps: true });
+
+// Any change to an order is pushed live to the customer, the delivery partner and the shop
+orderSchema.post('save', (doc) => { broadcastOrder(doc); });
+orderSchema.post('findOneAndUpdate', (doc) => { broadcastOrder(doc); });
 
 const Order = mongoose.model('Order', orderSchema);
 export default Order;

@@ -8,11 +8,12 @@ import Loading from '../components/General/Loading';
 import EmptyState from '../components/UI/EmptyState';
 import { ListSkeleton } from '../components/UI/Skeleton';
 import { toast } from '../components/UI/toast';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 import { UserDataContext } from '../context/UserContext';
 
 const ACTIVE = ['Pending', 'Accepted', 'Completed', 'Out for Delivery'];
 const FOOD_STEPS = ['Accepted', 'Completed', 'Out for Delivery', 'Delivered'];
-const STEP_LABEL = { Accepted: 'Preparing', Completed: 'Ready', 'Out for Delivery': 'On the way', Delivered: 'Delivered' };
+const STEP_LABEL = { Pending: 'Waiting', Accepted: 'Preparing', Completed: 'Ready', 'Out for Delivery': 'On the way', Delivered: 'Delivered' };
 
 const STATUS_STYLE = {
     Pending: 'bg-amber-50 text-amber-700',
@@ -181,6 +182,7 @@ const OrderPageNav = () => {
     };
 
     useEffect(() => { if (user?._id) load(); }, [user?._id]);
+    useLiveRefresh(() => { if (user?._id) load(); });
 
     const act = async (id, url, body, okMsg) => {
         setBusyId(id);
@@ -196,7 +198,7 @@ const OrderPageNav = () => {
     };
 
     const activePlaced = placedOrders.filter((o) =>
-        o?.pdfLink ? o.orderStatus !== 'Cancelled' && o.orderStatus !== 'Delivered' : ACTIVE.includes(o.orderStatus) && o.orderStatus !== 'Pending');
+        o?.pdfLink ? o.orderStatus !== 'Cancelled' && o.orderStatus !== 'Delivered' : ACTIVE.includes(o.orderStatus));
     const pastPlaced = placedOrders.filter((o) => !ACTIVE.includes(o.orderStatus));
     const past = isStudent ? pastPlaced : shopPastOrders;
 
@@ -227,6 +229,17 @@ const OrderPageNav = () => {
             <Items items={o.productDetails} />
             {o.comments && <p className="text-sm mt-2"><span className="text-gray-500">Note:</span> {o.comments}</p>}
             <Contact person={o?.deliveryPersonId} subtitle={o?.deliveryPersonId?.sid ? `Delivering · SID ${o.deliveryPersonId.sid}` : 'Delivery person'} />
+            {o.orderStatus === 'Pending' && (
+                <div className="mt-4">
+                    <p className="text-sm text-gray-500 flex items-center gap-2 mb-3"><FiClock /> Waiting for a delivery partner near the shop to accept.</p>
+                    {o.chargedAtOrder && <p className="text-sm text-gray-600 mb-3">{o.orderTotal} pts were taken from your wallet. They come back if you cancel.</p>}
+                    <button disabled={busyId === o._id}
+                        onClick={() => window.confirm('Cancel this order and get your coins back?') && act(o._id, `${import.meta.env.VITE_CART_BASE_URL}/order/cancel-mine`, { orderId: o._id }, 'Order cancelled. Coins refunded.')}
+                        className="btn w-full border border-red-200 text-red-600 hover:bg-red-50">
+                        {busyId === o._id ? <Loading size="sm" /> : 'Cancel order'}
+                    </button>
+                </div>
+            )}
             {o.orderStatus === 'Out for Delivery' && o.otp && (
                 <div className="mt-4 p-4 rounded-xl bg-brand text-white text-center">
                     <p className="text-sm text-white/80">Share this OTP with {o?.deliveryPersonId?.name?.split(' ')[0]} when the food arrives</p>

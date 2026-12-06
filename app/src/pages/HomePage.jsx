@@ -7,6 +7,7 @@ import ShopLiveOrder from "../components/HomePage/ShopLiveOrder.jsx";
 import { UserDataContext } from '../context/UserContext.jsx'
 import printingPhoto from '../assets/printer.avif'
 import ShopPrintOrders from "../components/HomePage/ShopPrintOrders.jsx";
+import useLiveRefresh from "../hooks/useLiveRefresh.js";
 import { CardSkeleton } from "../components/UI/Skeleton.jsx";
 import EmptyState from "../components/UI/EmptyState.jsx";
 import { FiSearch, FiArrowRight } from "react-icons/fi";
@@ -73,6 +74,8 @@ function HomePage() {
     getShops();
     getShopOrders();
   }, [user?._id]);
+
+  useLiveRefresh(() => { getShops(); getShopOrders(); });
 
   useEffect(() => {
     // App.jsx already joins the socket with the login token

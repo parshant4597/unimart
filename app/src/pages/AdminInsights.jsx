@@ -5,6 +5,7 @@ import { PiStudent } from "react-icons/pi";
 import Request from "../components/Admin/Request";
 import EmptyState from "../components/UI/EmptyState";
 import { CardSkeleton, Skeleton } from "../components/UI/Skeleton";
+import useLiveRefresh from "../hooks/useLiveRefresh";
 import { toast } from "../components/UI/toast";
 
 const AdminInsights = () => {
@@ -27,6 +28,7 @@ const AdminInsights = () => {
 
     // Load once (this used to re-fetch in an endless loop)
     useEffect(() => { load(); }, []);
+    useLiveRefresh(load);
 
     const verifyShop = async (shop) => {
         try {

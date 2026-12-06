@@ -1,5 +1,8 @@
+import { requestRefresh } from './hooks/useLiveRefresh';
+import { loadUserFromServer } from './utils/UpdateUser';
+import { toast } from './components/UI/toast';
 import useDeliveryLocation from './hooks/useDeliveryLocation';
-import React, { useEffect, useState, useContext } from 'react'
+import React, { useEffect, useState, useContext, useRef } from 'react'
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import BottomNav from './components/General/BottomNav.jsx';
 import { Toaster } from './components/UI/toast.jsx';
@@ -55,6 +58,38 @@ const App = () => {
       userEvents.forEach((ev) => socket.off(ev, updateUser));
     };
   }, [socket, navigate, setUser]);
+
+  // Live updates: when an order changes (placed, accepted, ready, on the way, delivered, cancelled)
+  // show a toast, reload the balance and tell every open page to reload. A slow timer is the
+  // safety net in case a socket message is ever missed.
+  const lastStatus = useRef({});
+  useEffect(() => {
+    if (!user?._id) return;
+    const reloadUser = () => loadUserFromServer(user._id, setUser).catch(() => { });
+
+    const onOrderUpdated = (info) => {
+      if (info?.message && lastStatus.current[info.orderId] !== info.status) toast.info(info.message);
+      if (info?.orderId) lastStatus.current[info.orderId] = info.status;
+      requestRefresh();
+      // the wallet is saved a moment after the order, so look again shortly
+      setTimeout(reloadUser, 700);
+    };
+    socket.on("order-updated", onOrderUpdated);
+
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      requestRefresh();
+      reloadUser();
+    }, 30000);
+    const onFocus = () => { requestRefresh(); reloadUser(); };
+    window.addEventListener('focus', onFocus);
+
+    return () => {
+      socket.off("order-updated", onOrderUpdated);
+      clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [user?._id, socket, setUser]);
 
   // Where the navigation shows:
   //  - phone bottom bar: only on the main tab pages (other pages have their own bottom bars)

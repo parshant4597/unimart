@@ -9,6 +9,7 @@ import ErrorPop from '../components/General/ErrorPop';
 import Loading from '../components/General/Loading';
 import EmptyState from '../components/UI/EmptyState';
 import { ListSkeleton } from '../components/UI/Skeleton';
+import useLiveRefresh from '../hooks/useLiveRefresh';
 import { toast } from '../components/UI/toast';
 
 const FILTERS = [['all', 'All'], ['in', 'Received'], ['out', 'Spent']];
@@ -60,13 +61,15 @@ const Wallet = () => {
         }
     };
 
-    useEffect(() => {
+    const loadTransactions = () => {
         if (!user?._id) return;
         axios.get(`${import.meta.env.VITE_USER_BASE_URL}/transactions/${user?._id}`)
             .then((res) => setTransactions(res.data.transactions || []))
             .catch(() => { })
             .finally(() => setLoading(false));
-    }, [user?._id, user?.coins]); // refresh when the balance changes
+    };
+    useEffect(loadTransactions, [user?._id, user?.coins]); // refresh when the balance changes
+    useLiveRefresh(loadTransactions);
 
     const rows = useMemo(() => {
         const list = transactions
