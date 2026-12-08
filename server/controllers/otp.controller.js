@@ -28,8 +28,28 @@ const getTransporter = () => {
     return transporter;
 };
 
+// Render's free plan blocks SMTP ports, so on Render we send through Brevo's HTTPS API instead.
+// Set BREVO_API_KEY (and EMAIL_USER = a sender verified in Brevo) to use it; otherwise SMTP is used.
+const sendViaBrevo = async ({ to, subject, html }) => {
+    const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: { 'api-key': process.env.BREVO_API_KEY, 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ sender: { name: 'UniMart', email: process.env.EMAIL_USER }, to: [{ email: to }], subject, htmlContent: html }),
+    });
+    if (!resp.ok) throw new Error(`Brevo ${resp.status}: ${await resp.text()}`);
+};
+
+const sendMail = ({ to, subject, html }) =>
+    process.env.BREVO_API_KEY
+        ? sendViaBrevo({ to, subject, html })
+        : getTransporter().sendMail({ from: `"UniMart" <${process.env.EMAIL_USER}>`, to, subject, html });
+
 // Checks the SMTP login once at startup so a wrong password shows in the console immediately
 export const verifyMailer = async () => {
+    if (process.env.BREVO_API_KEY) {
+        console.log('OTP emails will be sent through the Brevo API.');
+        return;
+    }
     if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
         console.warn('EMAIL_USER / EMAIL_PASS missing in .env - OTP emails will fail.');
         return;
@@ -75,8 +95,7 @@ export const sendOtp = async (req, res) => {
 
         const otp = generateOtp();
 
-        await getTransporter().sendMail({
-            from: `"UniMart" <${process.env.EMAIL_USER}>`,
+        await sendMail({
             to: email,
             subject: 'Verify Your Email Address : UniMart',
             html: otpEmailHtml(otp),

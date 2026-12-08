@@ -14,7 +14,7 @@ import { initializeSocket } from './socket.js';
 import { verifyMailer } from '../controllers/otp.controller.js';
 import { UPLOAD_DIR } from '../controllers/printer.controller.js';
 
-const REQUIRED_ENV = ['PORT', 'MONGO_URI', 'JWT_SECRET', 'EMAIL_USER', 'EMAIL_PASS'];
+const REQUIRED_ENV = ['PORT', 'MONGO_URI', 'JWT_SECRET', 'EMAIL_USER', ...(process.env.BREVO_API_KEY ? [] : ['EMAIL_PASS'])];
 const missing = REQUIRED_ENV.filter((key) => !process.env[key]);
 if (missing.length) {
     console.error(`Missing in server/.env: ${missing.join(', ')}`);
