@@ -1,7 +1,7 @@
 import express from 'express';
 import { auth, requireRole } from '../middlewares/auth.user.js';
 import { addToCart, cancelMyOrder, cancelOrder, clearCart, confirmOrder, findAOrder, getActiveOrdersByDeliveryPerson, getCart, getOrderHistory, markOrderForPickup, markOrderOutForDelivery, orderCart, processOrderDelivery, removeItemFromCart, sendRequest } from '../controllers/cart.controller.js';
-import { postPrintOrder } from '../controllers/printer.controller.js';
+import { postPrintOrder, uploadPrintFile } from '../controllers/printer.controller.js';
 
 const router = express.Router();
 const shopkeeper = [...auth, requireRole('Shopkeeper')];
@@ -27,6 +27,7 @@ router.post('/order/markForDelivery', ...student, markOrderOutForDelivery);
 router.post('/order/markDelivered', ...student, processOrderDelivery);
 
 // Printing
+router.post('/print/upload', ...student, express.raw({ type: 'application/pdf', limit: '20mb' }), uploadPrintFile);
 router.post('/print/request', ...student, postPrintOrder);
 
 export default router;

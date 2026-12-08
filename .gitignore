@@ -10,3 +10,4 @@ server/.env
 
 # local test credentials written by npm run seed:test
 test-accounts.local.md
+server/uploads

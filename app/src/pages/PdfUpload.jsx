@@ -50,12 +50,9 @@ const PdfUpload = () => {
     setIsLoading(true);
     try {
       setStatus("Uploading your PDF…");
-      const response = await fetch(
-        `https://www.filestackapi.com/api/store/S3?key=${import.meta.env.VITE_FILESTACK_API_KEY}`,
-        { method: "POST", body: file, headers: { "Content-Type": file.type } }
-      );
-      if (!response.ok) throw new Error("upload");
-      const data = await response.json();
+      const { data } = await axios.post(`${import.meta.env.VITE_CART_BASE_URL}/print/upload`, file, {
+        headers: { "Content-Type": "application/pdf" },
+      });
 
       setStatus("Sending it to the shop…");
       await axios.post(`${import.meta.env.VITE_CART_BASE_URL}/print/request`, {
@@ -67,7 +64,7 @@ const PdfUpload = () => {
       toast.success("Print request sent! Track it in Orders.");
       navigate("/order");
     } catch (err) {
-      setError(err?.response?.data?.message || (err.message === "upload" ? "Could not upload the file. Please try again." : "Could not send the print request."));
+      setError(err?.response?.data?.message || ("Could not send the print request."));
     } finally {
       setIsLoading(false);
       setStatus("");

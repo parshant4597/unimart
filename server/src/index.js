@@ -12,6 +12,7 @@ import shopRoutes from '../routes/shop.routes.js';
 import cartRoutes from '../routes/cart.routes.js';
 import { initializeSocket } from './socket.js';
 import { verifyMailer } from '../controllers/otp.controller.js';
+import { UPLOAD_DIR } from '../controllers/printer.controller.js';
 
 const REQUIRED_ENV = ['PORT', 'MONGO_URI', 'JWT_SECRET', 'EMAIL_USER', 'EMAIL_PASS'];
 const missing = REQUIRED_ENV.filter((key) => !process.env[key]);
@@ -37,6 +38,7 @@ initializeSocket(server, allowedOrigins);
 
 app.get('/', (_req, res) => res.json({ status: 'ok', service: 'UniMart API' }));
 
+app.use('/uploads', express.static(UPLOAD_DIR, { index: false, setHeaders: (res) => res.set('Content-Type', 'application/pdf') }));
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/products', productRoutes);
 app.use('/api/v1/shops', shopRoutes);
