@@ -1,0 +1,52 @@
+# Render Blueprint: one API (web service) + one React site (static).
+# MongoDB is not hosted by Render, so use a free MongoDB Atlas cluster for MONGO_URI.
+services:
+  - type: web
+    name: unimart-api
+    runtime: node
+    rootDir: server
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: PORT
+        value: 10000
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: EMAIL_USER
+        sync: false
+      - key: EMAIL_PASS
+        sync: false
+      - key: CLIENT_URL        # your site URL, e.g. https://unimart-app.onrender.com
+        sync: false
+      - key: PUBLIC_URL        # your API URL, e.g. https://unimart-api.onrender.com
+        sync: false
+
+  - type: web
+    name: unimart-app
+    runtime: static
+    rootDir: app
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_BASE_URL
+        sync: false            # https://unimart-api.onrender.com
+      - key: VITE_USER_BASE_URL
+        sync: false            # <API>/api/v1/users
+      - key: VITE_SHOP_BASE_URL
+        sync: false            # <API>/api/v1/shops
+      - key: VITE_PRODUCT_BASE_URL
+        sync: false            # <API>/api/v1/products
+      - key: VITE_CART_BASE_URL
+        sync: false            # <API>/api/v1/cart
+      - key: VITE_FRONTEND_URL
+        sync: false            # https://unimart-app.onrender.com
