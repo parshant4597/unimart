@@ -29,12 +29,17 @@ const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
     .split(',')
     .map((o) => o.trim());
 
-app.use(cors({ origin: allowedOrigins, credentials: true }));
+// On a developer laptop also accept localhost, 127.0.0.1 and LAN addresses (any port), so the site
+// works whichever way it is opened. On Render (RENDER is set) only CLIENT_URL is allowed.
+const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/;
+const corsOrigin = (origin, cb) => cb(null, !origin || allowedOrigins.includes(origin) || (!process.env.RENDER && LOCAL_ORIGIN.test(origin)));
+
+app.use(cors({ origin: corsOrigin, credentials: true }));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use(cookieParser());
 
-initializeSocket(server, allowedOrigins);
+initializeSocket(server, corsOrigin);
 
 app.get('/', (_req, res) => res.json({ status: 'ok', service: 'UniMart API' }));
 
