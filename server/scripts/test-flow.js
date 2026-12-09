@@ -49,7 +49,7 @@ const [a, d, s, p] = [A.user._id, D.user._id, S.user._id, P.user._id];
 
 const coinsOf = async () => (await call('GET', `/users/profile/${a}`, A.token))[1].user.coins;
 
-console.log('\n--- Food order: Aarav orders, Diya delivers ---');
+console.log('\n--- Food order: Parshant orders, Aayush delivers ---');
 const [, shops] = await call('GET', '/shops/get-shops', A.token);
 const canteen = shops.shops.find((x) => x.shopName === 'Campus Canteen');
 const [, menu] = await call('GET', `/products/${canteen._id}`, A.token);
@@ -85,7 +85,7 @@ step('coins are refunded', [200, {}], (await coinsOf()) === coinsStart - orderTo
 const again = await call('POST', '/cart/order/cancel-mine', A.token, { orderId: secondId });
 step('cancelling twice is refused, no double refund', again, again[0] === 400 && (await coinsOf()) === coinsStart - orderTotal);
 
-console.log('\n--- Print order: Aarav prints at Quick Print & Xerox ---');
+console.log('\n--- Print order: Parshant prints at Quick Print & Xerox ---');
 const [, printers] = await call('GET', '/shops/get-printers', A.token);
 const printShop = printers.printers.find((x) => x.shopName === 'Quick Print & Xerox');
 const pr = step('send print request', await call('POST', '/cart/print/request', A.token, {

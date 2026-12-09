@@ -171,9 +171,9 @@ const seed = async () => {
     const base = { password: hash, isEmailVerified: true, account: 'Active', address: 'Boys Hostel 3, Room 214' };
     const make = (fields) => new User({ ...base, ...fields }).save();
 
-    const studentA = await make({ name: 'Aarav Sharma', email: email('student-a'), sid: 90000001, phone: 9000000001, role: 'Student', coins: 500 });
-    const studentB = await make({ name: 'Diya Patel', email: email('student-b'), sid: 90000002, phone: 9000000002, role: 'Student', coins: 500, agreesToDeliver: true, address: 'Girls Hostel 1, Room 105' });
-    const studentC = await make({ name: 'Kabir Singh', email: email('student-c'), sid: 90000003, phone: 9000000007, role: 'Student', coins: 20 });
+    const studentA = await make({ name: 'Parshant Goyal', email: email('student-a'), sid: 90000001, phone: 9000000001, role: 'Student', coins: 500 });
+    const studentB = await make({ name: 'Aayush Gupta', email: email('student-b'), sid: 90000002, phone: 9000000002, role: 'Student', coins: 500, agreesToDeliver: true, address: 'Girls Hostel 1, Room 105' });
+    const studentC = await make({ name: 'Saksham Grover', email: email('student-c'), sid: 90000003, phone: 9000000007, role: 'Student', coins: 20 });
     const admin = await make({ name: 'UniMart Admin (test)', email: email('admin'), phone: 9000000006, role: 'Admin', coins: 1000 });
 
     // A and B are friends (for "friends only" delivery requests); C has sent A a request
@@ -201,9 +201,9 @@ const seed = async () => {
     }
 
     return { password, accounts: [
-        ['Student A: Aarav', studentA, 'SID 90000001, 500 coins, friends with Diya, has a friend request from Kabir'],
-        ['Student B: Diya (delivers)', studentB, 'SID 90000002, 500 coins, Earn Coins ON'],
-        ['Student C: Kabir (low balance)', studentC, 'SID 90000003, only 20 coins (test "not enough coins")'],
+        ['Student A: Parshant', studentA, 'SID 90000001, 500 coins, friends with Aayush, has a friend request from Saksham'],
+        ['Student B: Aayush (delivers)', studentB, 'SID 90000002, 500 coins, Earn Coins ON'],
+        ['Student C: Saksham (low balance)', studentC, 'SID 90000003, only 20 coins (test "not enough coins")'],
         ['Admin', admin, '1000 coins to transfer, approves shops'],
         ...shopRows,
     ] };
